@@ -368,6 +368,12 @@ def write_targets(opts):
         print("Укажите, куда писать: --install-dir /opt/ups-monitoring-native")
         return
 
+    try:
+        opts.install_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        die(f"не удалось создать {opts.install_dir}: {exc.strerror}. Нужны права —\n"
+            f"запустите с sudo либо укажите свой каталог: --install-dir")
+
     step(f"Файлы целей ({opts.install_dir}):")
     for name, text in files:
         path = opts.install_dir / name
@@ -375,8 +381,7 @@ def write_targets(opts):
             backup_if_changed(path, text)
             path.write_text(text, encoding="utf-8")
         except OSError as exc:
-            die(f"не удалось записать {path}: {exc.strerror}. Нужны права на каталог —\n"
-                f"запустите с sudo либо укажите свой каталог: --install-dir")
+            die(f"не удалось записать {path}: {exc.strerror}")
         print(f"  {name}: записан")
     print(f"  зданий: {len(BUILDINGS)}, серверная: {len(DATACENTER)} устройств")
 
