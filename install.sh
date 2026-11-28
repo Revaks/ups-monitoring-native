@@ -777,6 +777,20 @@ write_targets() {
   ok "targets.yml: записей — ${#ENTRIES[@]}"
 }
 
+# Отдельный список ИБП серверной (ЦОД) для дашборда «ИБП — серверная».
+# Установщик только создаёт пустой файл, если его ещё нет: существующий не
+# трогает даже с --targets, которые переписывают targets.yml. JSON без
+# комментариев, формат — в docs/configuration.md.
+write_targets_dc() {
+  local f="$INSTALL_DIR/targets-dc.json"
+  if [ -f "$f" ]; then
+    info "targets-dc.json: оставляю существующий"
+    return 0
+  fi
+  printf '[]\n' >"$f"
+  ok "targets-dc.json: создан пустой список ИБП серверной (ЦОД)"
+}
+
 write_env() {
   local f="$INSTALL_DIR/.env"
   if [ "$KEEP_ENV" = 1 ]; then
@@ -1313,6 +1327,7 @@ print_summary() {
   printf '  (файл %s/.env, доступен только root)\n\n' "$INSTALL_DIR" >&2
 
   printf '  Список ИБП     %s/targets.yml\n' "$INSTALL_DIR" >&2
+  printf '  ЦОД (серверная) %s/targets-dc.json — отдельный список для дашборда «ИБП — серверная»\n' "$INSTALL_DIR" >&2
   printf '  Версия         %s   (другая: install.sh --ref v1.0.0 | --ref main)\n' "$REF" >&2
   printf '  История версий %s/CHANGELOG.md (список версий и что менялось)\n' "$INSTALL_DIR" >&2
   if [ -d "$INSTALL_DIR/grafana/provisioning/alerting" ]; then
@@ -1458,6 +1473,7 @@ main() {
   patch_run_sh
   configure_community
   write_targets
+  write_targets_dc
   write_env
   ensure_env_keys
   # Куда пойдут данные и логи (DATA_DIR/LOG_DIR из .env, иначе <каталог>/data):

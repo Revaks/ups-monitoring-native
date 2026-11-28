@@ -142,6 +142,19 @@ else
 fi
 
 echo
+echo "Серверная (ЦОД) ($DIR/targets-dc.json):"
+if [ -f "$DIR/targets-dc.json" ]; then
+  # каждая запись списка начинается с ключа "targets"; без jq и python
+  dc_count="$(grep -c '"targets"' "$DIR/targets-dc.json" || true)"
+  echo "  устройств: $dc_count"
+  if [ "$dc_count" = 0 ]; then
+    echo "  (пусто — впишите ИБП серверной, см. docs/configuration.md)"
+  fi
+else
+  echo "  файла нет — дашборд «ИБП — серверная» будет пустым (docs/configuration.md)"
+fi
+
+echo
 echo "Алерты и уведомления:"
 if [ -f "$DIR/grafana/provisioning/alerting/rules.yml" ]; then
   rules_count="$(grep -c '^      - uid:' "$DIR/grafana/provisioning/alerting/rules.yml" 2>/dev/null || echo 0)"
