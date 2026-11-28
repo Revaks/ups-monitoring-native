@@ -493,13 +493,17 @@ render_prometheus_config() {
   awk -v host="$host" -v base="$SNMP_EXPORTER_PORT" -v n="$SNMP_SHARDS" -v dir="$DIR" '
     # Абсолютные пути к файлам-спискам: рабочая копия конфига лежит в data/,
     # а Prometheus считает относительные пути от каталога конфига.
-    function fix(   q, pat, out, i) {
+    function fix(   q, out, i, k, name, pat) {
       q = sprintf("%c", 39)
-      pat = q "targets.yml" q
       out = ""
-      while ((i = index($0, pat)) > 0) {        # без gsub: не нужно экранировать
-        out = out substr($0, 1, i - 1) q dir "/targets.yml" q
-        $0 = substr($0, i + length(pat))
+      split("targets.yml targets-dc.json", names, " ")
+      for (k = 1; k <= 2; k++) {
+        name = names[k]
+        pat = q name q
+        while ((i = index($0, pat)) > 0) {      # без gsub: не нужно экранировать
+          out = out substr($0, 1, i - 1) q dir "/" name q
+          $0 = substr($0, i + length(pat))
+        }
       }
       return out $0
     }
@@ -779,8 +783,9 @@ print_summary() {
       "$SNMP_SHARDS" "$(shard_port 0)" "$(shard_port $((SNMP_SHARDS - 1)))"
   fi
   echo
-  echo "  Дашборды:   Grafana -> «ИБП — обзор» и «ИБП — монитор»"
+  echo "  Дашборды:   Grafana -> «ИБП — обзор», «ИБП — монитор», «ИБП — серверная»"
   echo "              монитор для большого экрана: кнопки «Монитор» в шапке обзора"
+  echo "              серверная (ЦОД): ИБП из $DIR/targets-dc.json, плитки для настенного экрана"
   echo "  Алерты:     Grafana -> Alerting -> Alert rules (папка UPS)"
   if [ "$ALERTS_NOTIFICATIONS" = 1 ]; then
     echo "              уведомления: Telegram включён"

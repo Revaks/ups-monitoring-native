@@ -14,7 +14,9 @@
   4. внутренние ссылки `/d/<uid>/…` указывают на существующий дашборд;
   5. монитор — первый экран обзора в отдельном дашборде: 8 счётчиков,
      «Требует внимания» с фиксированным размером текста, «Активные алерты»,
-     «Последний опрос ИБП», «Парк» и ссылка обратно на обзор.
+     «Последний опрос ИБП», «Парк» и ссылка обратно на обзор;
+  6. серверная — плитка на каждый ИБП и ограничение по площадке в каждом
+     селекторе: пропуск = на настенный экран серверной попадут ИБП зданий.
 
 Дополнительно, если рядом лежит `grafana-groups.py`, для каждого дашборда
 собираются копии группы (`make_group_dashboard`) в двух вариантах доступа —
@@ -273,6 +275,40 @@ def check_group_copies(module, dashes: dict, errors: list) -> int:
 # Отчёт за период приходит на смену таймлайнам состояния. Таймлайн информативен
 # только когда состояние меняется: на здоровом парке он рисует сплошную зелёную
 # заливку, то есть не сообщает ничего. Отчёт даёт числа за выбранный период.
+# Дашборд «ИБП — серверная» показывает только свою площадку: константа dc_site
+# (site из targets-dc.json) подставлена в каждый селектор. Это единственное, что
+# отделяет его от общего обзора, поэтому проверяется в каждом выражении.
+DC_UID = "ups-dc"
+DC_VAR = "dc_site"
+DC_SITE_MATCHER = f'site=~"${DC_VAR}"'
+
+
+def check_dc_dashboard(name: str, dash: dict, errors: list) -> None:
+    """Серверная: плитка на каждый ИБП из targets-dc.json и ни одного чужого."""
+    if dash.get("uid") != DC_UID:
+        return
+
+    panels = dash.get("panels") or []
+    variables = (dash.get("templating") or {}).get("list") or []
+    if not any(v.get("name") == DC_VAR and v.get("type") == "constant" for v in variables):
+        errors.append(f"{name}: нет константы {DC_VAR} — неясно, какая площадка «серверная»")
+
+    tiles = [p for p in panels if p.get("repeat") == "instance"]
+    if len(tiles) != 1 or tiles[0].get("type") != "canvas" or not tiles[0].get("maxPerRow"):
+        errors.append(f"{name}: нет плитки (canvas, repeat: instance, maxPerRow) —"
+                      f" «один ИБП = одна плитка»")
+
+    for title in ("От батареи", "Нет связи", "Мин. остаток"):
+        if find_panel(panels, title) is None:
+            errors.append(f"{name}: нет счётчика «{title}»")
+
+    for text in iter_strings(dash):
+        selectors = text.count('job="snmp"')
+        if selectors and selectors != text.count(DC_SITE_MATCHER):
+            errors.append(f"{name}: селектор без {DC_SITE_MATCHER} — на экран серверной"
+                          f" попадёт ИБП не из targets-dc.json: {text[:70]}")
+
+
 REPORT_TITLE = "Отчёт за период"
 
 # Колонки отчёта: человекочитаемое имя -> подстрока в выражении панели.
@@ -424,6 +460,7 @@ def main() -> int:
         if path.name == "ups-overview.json":
             check_report(name, dash, errors)
         check_monitor(name, dash, errors)
+        check_dc_dashboard(name, dash, errors)
 
     for name, dash in dashes.items():
         links_total += check_links(name, dash, set(uids), errors)

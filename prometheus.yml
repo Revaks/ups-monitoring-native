@@ -22,6 +22,10 @@ scrape_configs:
     file_sd_configs:
       - files:
           - 'targets.yml'
+          # ИБП серверной (ЦОД) — отдельный список, чтобы не смешивать их с
+          # ИБП коммутационных узлов в зданиях (формат — docs/configuration.md).
+          # Файла может не быть: тогда на дашборде «ИБП — серверная» пусто.
+          - 'targets-dc.json'
         refresh_interval: 30s
     relabel_configs:
       # Адрес устройства из targets.yml -> параметр target для snmp_exporter

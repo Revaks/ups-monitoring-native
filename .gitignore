@@ -28,3 +28,8 @@ grafana/provisioning/alerting/policies.yml
 # Кэш python (tools/grafana-groups.py) и личные настройки групп
 __pycache__/
 *.pyc
+
+# Эмулятор ИБП (tests/emulator.py): окружение со snmpsim ставится при первом
+# запуске, данные агентов и состояние устройств пересоздаются каждым запуском
+tests/.venv/
+tests/.run/
