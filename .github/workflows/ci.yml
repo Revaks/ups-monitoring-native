@@ -152,7 +152,7 @@ jobs:
           python3 tests/emulator.py targets --install-dir "$RUNNER_TEMP/demo"
           jq -e . "$RUNNER_TEMP/demo/targets-dc.json" > /dev/null
           python3 tools/check-targets.py "$RUNNER_TEMP/demo/targets-dc.json"
-          printf '%s\n' '[{"targets": ["10.0.0.1"], "labels": {"ups_name": "A"}}]' \
+          printf '%s\n' '[{"targets":["10.0.0.1"],"labels":{"ups_name":"A"}}]' \
             > "$RUNNER_TEMP/demo/broken.json"
           if python3 tools/check-targets.py "$RUNNER_TEMP/demo/broken.json"; then
             echo "::error::check-targets не заметил запись без site"; exit 1

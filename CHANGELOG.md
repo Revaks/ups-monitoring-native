@@ -42,12 +42,29 @@
 
 ### Обновление и откат
 
-Обновление обычное: переустановить стек из репозитория (`--yes` сохраняет
-`.env`, `targets.yml` и данные). ИБП серверной впишите в новый
-`targets-dc.json` (формат — `docs/configuration.md`) или сгенерируйте эмулятором
-на стенде. Откат — установщик с предыдущим тегом: у `ups-dc.json` и
-`targets-dc.json` нет собственного состояния, Prometheus и Grafana просто
-перестают их видеть.
+Обновление штатное: переустановить стек из репозитория (`--yes` сохраняет
+`.env`, `targets.yml` и данные):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Revaks/ups-monitoring-native/main/install.sh \
+  | sudo bash -s -- --yes --ref v1.9.0
+```
+
+ИБП серверной впишите в новый `targets-dc.json` (формат —
+`docs/configuration.md`) и проверьте: `python3 tools/check-targets.py`.
+
+Откат — установщик с предыдущим тегом плюс удаление двух файлов:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Revaks/ups-monitoring-native/main/install.sh \
+  | sudo bash -s -- --yes --ref v1.8.0
+sudo rm /opt/ups-monitoring-native/grafana/dashboards/ups-dc.json \
+       /opt/ups-monitoring-native/targets-dc.json
+```
+
+Стек v1.8.0 не читает `targets-dc.json`; если не удалить файлы, дашборд
+«ИБП — серверная» останется в Grafana, но покажет пустой парк. Файлы не имеют
+собственного состояния: история Prometheus и база Grafana не затрагиваются.
 
 Каждая версия помечена тегом в git, поэтому любую из них можно поставить
 повторно одной командой — в том числе предыдущую:
