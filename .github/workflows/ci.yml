@@ -145,7 +145,7 @@ jobs:
             grafana/provisioning/dashboards/dashboards.yml
           echo "YAML OK"
 
-      - name: Эмулятор ИБП: файлы целей и их проверка
+      - name: "Эмулятор ИБП: файлы целей и их проверка"
         run: |
           # сам эмулятор (snmpsim) в CI не поднимается — проверяем, что он пишет
           # корректные файлы целей, а check-targets их принимает и ловит ошибки
