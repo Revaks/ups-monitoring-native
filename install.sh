@@ -50,6 +50,7 @@ ASSUME_YES=0
 SYSTEMD_MODE="auto"        # auto | yes | no
 DO_START=1
 DO_DOWNLOAD=1
+PKG_DIR=""                 # каталог с заранее скачанными архивами (офлайн-установка)
 DO_UNINSTALL=0
 DO_PURGE=0
 SERVICE_STARTED=0          # 1, если сервисы были запущены в конце установки
@@ -166,9 +167,18 @@ UPS Monitoring (native) — установщик v${INSTALLER_VERSION}
       --systemd           всегда ставить systemd-юнит (автозапуск после ребута)
       --no-systemd        не трогать systemd, запускать через run.sh
       --no-download       не скачивать бинарники самому, доверить это run.sh
+      --pkg-dir DIR       каталог с заранее скачанными архивами (офлайн-установка
+                          без интернета): snmp_exporter-*.tar.gz, prometheus-*.tar.gz,
+                          grafana-*.tar.gz и файлы <архив>.sha256 с контрольными
+                          суммами. По умолчанию берётся pkg/ рядом с install.sh,
+                          если она там есть
       --no-start          только разложить файлы и настройки, не запускать
       --uninstall         удалить systemd-юнит и остановить стек
       --purge             вместе с --uninstall удалить и каталог установки
+
+Если рядом с install.sh лежит сам репозиторий (run.sh, prometheus.yml, snmp.yml),
+установщик берёт файлы стека из него и репозиторий из интернета не скачивает —
+так работает офлайн-пакет, собранный tools/make-bundle.sh.
 
 Примеры:
   # интерактивно
@@ -179,6 +189,9 @@ UPS Monitoring (native) — установщик v${INSTALLER_VERSION}
 
   # только разложить файлы, без запуска
   sudo ./install.sh -y --no-start --dir /opt/ups
+
+  # офлайн: репозиторий и pkg/ перенесены на сервер по scp
+  sudo ./install.sh -y
 EOF
 }
 
@@ -203,6 +216,7 @@ parse_args() {
       --systemd)       SYSTEMD_MODE="yes"; shift ;;
       --no-systemd)    SYSTEMD_MODE="no"; shift ;;
       --no-download)   DO_DOWNLOAD=0; shift ;;
+      --pkg-dir)       [ $# -ge 2 ] || die "для $1 нужен путь"; PKG_DIR="$2"; shift 2 ;;
       --no-start)      DO_START=0; shift ;;
       --uninstall)     DO_UNINSTALL=1; shift ;;
       --purge)         DO_PURGE=1; shift ;;
@@ -250,11 +264,46 @@ require_root() {
   fi
 }
 
+# Полностью офлайн-режим: репозиторий лежит рядом с установщиком (пакет,
+# собранный make-bundle.sh), и в pkg/ есть все три архива — сеть не понадобится.
+# Используется, чтобы не требовать curl там, где его нечем занять: на свежей
+# Ubuntu его нет, а поставить без интернета невозможно.
+offline_selfcontained() {
+  local d comp ver file
+  d="$(installer_dir)" || return 1
+  [ -f "$d/run.sh" ] && [ -f "$d/stop.sh" ] \
+    && [ -f "$d/prometheus.yml" ] && [ -f "$d/snmp.yml" ] || return 1
+  [ "$DO_DOWNLOAD" = 1 ] || return 0
+  [ -n "$PKG_DIR" ] && [ -d "$PKG_DIR" ] || return 1
+  for comp in snmp prom graf; do
+    case "$comp" in
+      snmp) ver="$(sed -n 's/^SNMP_VER="\([^"]*\)".*/\1/p' "$d/run.sh" | head -n 1)" ;;
+      prom) ver="$(sed -n 's/^PROM_VER="\([^"]*\)".*/\1/p' "$d/run.sh" | head -n 1)" ;;
+      graf) ver="$(sed -n 's/^GF_VER="\([^"]*\)".*/\1/p' "$d/run.sh" | head -n 1)" ;;
+    esac
+    [ -n "$ver" ] || return 1
+    case "$comp" in
+      snmp) file="snmp_exporter-$ver.$ARCH.tar.gz" ;;
+      prom) file="prometheus-$ver.$ARCH.tar.gz" ;;
+      graf) file="grafana-$ver.$ARCH.tar.gz" ;;
+    esac
+    [ -f "$PKG_DIR/$file" ] || return 1
+  done
+  return 0
+}
+
 preflight_deps() {
   local missing="" cmd
-  for cmd in curl tar sed awk mktemp; do
+  for cmd in tar sed awk mktemp; do
     command -v "$cmd" >/dev/null 2>&1 || missing="$missing $cmd"
   done
+  # curl нужен только там, где что-то скачивается; в самодостаточном
+  # офлайн-пакете его может не быть — и не надо.
+  if ! command -v curl >/dev/null 2>&1 && ! offline_selfcontained; then
+    missing="$missing curl"
+  elif ! command -v curl >/dev/null 2>&1; then
+    info "curl не найден — он и не нужен: репозиторий и архивы уже в пакете"
+  fi
   if [ -n "$missing" ]; then
     die "не найдены обязательные программы:$missing
     Установите их, например:
@@ -592,7 +641,25 @@ validate_telegram() {
 # =====================================================================
 
 stage_repo() {
-  local url tarball top
+  local url tarball top self_dir
+
+  # Офлайн-пакет: install.sh лежит внутри распакованного репозитория —
+  # файлы стека берём рядом с собой, интернет для репозитория не нужен.
+  if [ -f "${BASH_SOURCE[0]:-/nonexistent}" ]; then
+    self_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)"
+    if [ -n "$self_dir" ] && [ -f "$self_dir/run.sh" ] && [ -f "$self_dir/stop.sh" ] \
+       && [ -f "$self_dir/prometheus.yml" ] && [ -f "$self_dir/snmp.yml" ]; then
+      STAGE_ROOT=""
+      STAGE_DIR="$self_dir"
+      info "репозиторий: беру файлы рядом с установщиком ($self_dir), без скачивания"
+      for f in run.sh stop.sh prometheus.yml snmp.yml; do
+        [ -f "$STAGE_DIR/$f" ] || die "рядом с install.sh нет файла $f — изменилась структура проекта?"
+      done
+      [ -f "$STAGE_DIR/targets.yml" ] || info "в этой версии нет targets.yml — файл будет создан"
+      return 0
+    fi
+  fi
+
   STAGE_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/upsmon-install.XXXXXX")"
   STAGE_DIR="$STAGE_ROOT"
   tarball="$STAGE_DIR/repo.tar.gz"
@@ -619,6 +686,33 @@ stage_repo() {
     [ -f "$STAGE_DIR/$f" ] || die "в архиве репозитория нет файла $f — изменилась структура проекта?"
   done
   [ -f "$STAGE_DIR/targets.yml" ] || info "в этой версии нет targets.yml — файл будет создан"
+}
+
+# Каталог, из которого запущен сам установщик (пусто/ошибка — скрипт пришёл
+# по пайпу, `curl | bash`, файла на диске нет).
+installer_dir() {
+  [ -f "${BASH_SOURCE[0]:-/nonexistent}" ] || return 1
+  cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd
+}
+
+# Офлайн-пакет: PKG_DIR задан явно (--pkg-dir) или найден как pkg/ рядом
+# с install.sh (так его собирает tools/make-bundle.sh).
+resolve_pkg_dir() {
+  local d
+  if [ -z "$PKG_DIR" ]; then
+    d="$(installer_dir)" || return 0
+    if [ -d "$d/pkg" ]; then
+      PKG_DIR="$d/pkg"
+      info "офлайн-пакет: нашёл $PKG_DIR — архивы возьму из него"
+    fi
+    return 0
+  fi
+  case "$PKG_DIR" in
+    /*) : ;;
+    *)  d="$PKG_DIR"; PKG_DIR="$(cd "$d" 2>/dev/null && pwd)" \
+          || die "--pkg-dir: каталог не найден: $d" ;;
+  esac
+  [ -d "$PKG_DIR" ] || die "--pkg-dir: каталог не найден: $PKG_DIR"
 }
 
 install_files() {
@@ -928,42 +1022,70 @@ rel_name() {
   esac
 }
 
-# Достаёт ожидаемую сумму из sha256sums.txt (mode=sums) или из *.sha256 (mode=sha)
+# Достаёт ожидаемую сумму из sha256sums.txt (mode=sums) или из *.sha256 (mode=sha).
+# Источник — URL или локальный файл (офлайн-пакет): локальный читаем без сети.
 expected_sha() {
-  local sums_url="$1" mode="$2" wanted="$3" tmp line
-  tmp="$(mktemp)"
-  if ! curl -fsSL --retry 3 --connect-timeout 20 -o "$tmp" "$sums_url" 2>/dev/null; then
-    rm -f "$tmp"
-    return 0
-  fi
-  case "$mode" in
-    sums) line="$(grep -F "$wanted" "$tmp" 2>/dev/null | head -n 1 || true)"
-          printf '%s' "${line%% *}" ;;
-    sha)  grep -oE '[0-9a-fA-F]{64}' "$tmp" 2>/dev/null | head -n 1 || true ;;
+  local sums_src="$1" mode="$2" wanted="$3" tmp line
+  case "$sums_src" in
+    http://*|https://*)
+      tmp="$(mktemp)"
+      if ! curl -fsSL --retry 3 --connect-timeout 20 -o "$tmp" "$sums_src" 2>/dev/null; then
+        rm -f "$tmp"
+        return 0
+      fi
+      sums_src="$tmp"
+      ;;
   esac
-  rm -f "$tmp"
+  line=""
+  case "$mode" in
+    sums) line="$(grep -F "$wanted" "$sums_src" 2>/dev/null | head -n 1 || true)"
+          printf '%s' "${line%% *}" ;;
+    sha)  grep -oE '[0-9a-fA-F]{64}' "$sums_src" 2>/dev/null | head -n 1 || true ;;
+  esac
+  [ "$sums_src" != "$1" ] && rm -f "$sums_src"
+  return 0
 }
 
 fetch_and_extract() {
   local comp="$1" url="$2" sums_url="$3" mode="$4" dest="$5" topdir="$6"
-  local name tmp file expected actual
+  local name tmp file expected actual pkg_file sums_src
 
   name="$(rel_name "$comp")"
   file="$(basename "$url")"
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/upsmon-dl.XXXXXX")"
 
-  info "скачиваю $name ($file)..."
-  if ! curl -fL --retry 3 --connect-timeout 20 -# -o "$tmp/$file" "$url"; then
-    rm -rf "$tmp"
-    die "не удалось скачать $name: $url
-    Возможно, для архитектуры $ARCH нет сборки этой версии.
-    Варианты: --no-download (пусть качает run.sh) или --ref с другой версией."
+  # Офлайн-пакет: архив уже лежит в pkg/ рядом с установщиком. Контрольная
+  # сумма обязательна и здесь — файл <архив>.sha256 кладёт make-bundle.sh.
+  pkg_file=""
+  if [ -n "$PKG_DIR" ]; then
+    pkg_file="$PKG_DIR/$file"
+    if [ -f "$pkg_file" ]; then
+      sums_src="$PKG_DIR/$file.sha256"
+      [ -f "$sums_src" ] || die "в $PKG_DIR нет $file.sha256 — контрольную сумму взять неоткуда.
+    Положите файл рядом с архивом (его создаёт tools/make-bundle.sh) или уберите --pkg-dir."
+      info "$name ($file): беру из $PKG_DIR"
+      cp -f "$pkg_file" "$tmp/$file" || { rm -rf "$tmp"; die "не удалось скопировать $pkg_file"; }
+    else
+      warn "$name ($file): нет в $PKG_DIR — скачиваю из интернета"
+    fi
   fi
 
-  expected="$(expected_sha "$sums_url" "$mode" "$file")"
+  if [ ! -f "$tmp/$file" ]; then
+    info "скачиваю $name ($file)..."
+    if ! curl -fL --retry 3 --connect-timeout 20 -# -o "$tmp/$file" "$url"; then
+      rm -rf "$tmp"
+      die "не удалось скачать $name: $url
+    Возможно, для архитектуры $ARCH нет сборки этой версии.
+    Варианты: --no-download (пусть качает run.sh), офлайн-пакет tools/make-bundle.sh
+    или --ref с другой версией."
+    fi
+    sums_src="$sums_url"
+  fi
+
+  expected="$(expected_sha "$sums_src" "$mode" "$file")"
   if [ -z "$expected" ]; then
     rm -rf "$tmp"
-    die "не удалось получить контрольную сумму для $file ($sums_url)"
+    die "не удалось получить контрольную сумму для $file ($sums_src)"
   fi
   actual="$(sha256sum "$tmp/$file" | awk '{print $1}')"
   if [ "$expected" != "$actual" ]; then
@@ -986,29 +1108,48 @@ fetch_and_extract() {
 }
 
 seed_binaries() {
-  local comp url code
+  local comp url code pkg_file pkg_all
   SNMP_VER="$(read_version SNMP_VER)"
   PROM_VER="$(read_version PROM_VER)"
   GF_VER="$(read_version GF_VER)"
 
   step "Скачиваю бинарники ($ARCH)"
   info "версии из run.sh: snmp_exporter $SNMP_VER, Prometheus $PROM_VER, Grafana $GF_VER"
+  if [ -n "$PKG_DIR" ]; then
+    info "офлайн-пакет: архивы берутся из $PKG_DIR, чего нет — из интернета"
+  fi
 
   # Проверяем, что сборки под нашу архитектуру вообще существуют.
   # Ответ 404 — повод остановиться сразу; сетевые сбои игнорируем (дальше всё равно скачивание).
-  for comp in snmp prom graf; do
-    url="$(rel_url "$comp")"
-    code="$(curl -sIL --retry 3 --connect-timeout 20 -o /dev/null -w '%{http_code}' "$url" || true)"
-    case "$code" in
-      200) : ;;
-      404|410)
-        die "$(rel_name "$comp"): сборка для $ARCH не найдена (HTTP $code)
+  # В офлайн-пакете, где есть все три архива, сеть не трогаем вовсе.
+  pkg_all=1
+  if [ -n "$PKG_DIR" ]; then
+    for comp in snmp prom graf; do
+      pkg_file="$PKG_DIR/$(basename "$(rel_url "$comp")")"
+      [ -f "$pkg_file" ] || { pkg_all=0; break; }
+    done
+  else
+    pkg_all=0
+  fi
+  if [ "$pkg_all" = 0 ]; then
+    for comp in snmp prom graf; do
+      if [ -n "$PKG_DIR" ] && [ -f "$PKG_DIR/$(basename "$(rel_url "$comp")")" ]; then
+        continue   # этот архив возьмётся из pkg, доступность по сети не важна
+      fi
+      url="$(rel_url "$comp")"
+      code="$(curl -sIL --retry 3 --connect-timeout 20 -o /dev/null -w '%{http_code}' "$url" || true)"
+      case "$code" in
+        200) : ;;
+        404|410)
+          die "$(rel_name "$comp"): сборка для $ARCH не найдена (HTTP $code)
     $url
-    Варианты: --no-download (пусть качает run.sh) или --ref с другой версией." ;;
-      *)
-        warn "$(rel_name "$comp"): не удалось проверить доступность (HTTP $code) — пробую скачать" ;;
-    esac
-  done
+    Варианты: --no-download (пусть качает run.sh), офлайн-пакет tools/make-bundle.sh
+    или --ref с другой версией." ;;
+        *)
+          warn "$(rel_name "$comp"): не удалось проверить доступность (HTTP $code) — пробую скачать" ;;
+      esac
+    done
+  fi
 
   mkdir -p "$INSTALL_DIR/bin"
   for comp in snmp prom graf; do
@@ -1455,8 +1596,9 @@ main() {
   fi
 
   trap cleanup EXIT
-  preflight_deps
   detect_arch
+  resolve_pkg_dir
+  preflight_deps
   resolve_systemd
   banner
 
