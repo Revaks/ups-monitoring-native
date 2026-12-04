@@ -122,7 +122,24 @@ git -C "$REPO_ROOT" archive --format=tar HEAD | tar -xf - -C "$BUILD/stage"
 for f in install.sh run.sh stop.sh prometheus.yml snmp.yml; do
   [ -f "$BUILD/stage/$f" ] || die "в репозитории нет $f — изменилась структура проекта?"
 done
-ok "файлы репозитория готовы"
+
+# CRLF в shell-скриптах ломает запуск на Linux: «env: 'bash\r': No such file
+# or directory». Так бывает, когда на машине сборки git конвертирует концы
+# строк (core.autocrlf=true без .gitattributes). Ловим до упаковки, а не на
+# сервере: репозиторий обязан содержать .gitattributes с «* text=auto eol=lf».
+bad=""
+while IFS= read -r -d '' f; do
+  if [ -n "$(tr -cd '\r' < "$f")" ]; then
+    bad="$bad ${f#"$BUILD/stage/"}"
+  fi
+done < <(find "$BUILD/stage" -type f \( -name '*.sh' -o -name '*.py' \) -print0)
+if [ -n "$bad" ]; then
+  die "в файлах из git archive есть CRLF:$bad
+    Добавьте в корень репозитория .gitattributes со строкой «* text=auto eol=lf»,
+    закоммитьте его и пересоберите пакет. Уже разосланные пакеты лечатся на
+    сервере командой: sed -i 's/\r\$//' *.sh tools/*.sh"
+fi
+ok "файлы репозитория готовы, концы строк LF"
 
 # --- 2. архивы компонентов и их контрольные суммы --------------------------
 step "Скачиваю компоненты в pkg/ ($ARCH)"
