@@ -5,7 +5,8 @@
     "  sites           — какие территории (площадки) видит группа;",
     "  location_filter — ручной фильтр по метке location, если нужна выборка сложнее целой площадки;",
     "  monitor         — true: группе дополнительно кладётся дашборд «ИБП — монитор» для большого экрана;",
-    "  home            — 'overview' (по умолчанию) или 'monitor': что открывать после входа;",
+    "  home            — 'overview' (по умолчанию), 'monitor' или 'combined': что открывать после входа;",
+    "  Каждой группе без условий кладётся совмещённый дашборд «ИБП — серверная и объекты»",
     "  users           — кого завести (пароли скрипт сгенерирует сам и напечатает один раз).",
     "",
     "sites — список названий площадок ровно так, как они записаны в метке site в targets.yml.",
@@ -25,6 +26,7 @@
   "grafana_url": "http://localhost:3000",
   "datasource_url": null,
   "base_dashboard": "grafana/dashboards/ups-overview.json",
+  "base_combined": "grafana/dashboards/ups-combined.json",
   "base_monitor": "grafana/dashboards/ups-monitor.json",
 
   "groups": [

@@ -16,7 +16,10 @@
      «Требует внимания» с фиксированным размером текста, «Активные алерты»,
      «Последний опрос ИБП», «Парк» и ссылка обратно на обзор;
   6. серверная — плитка на каждый ИБП и ограничение по площадке в каждом
-     селекторе: пропуск = на настенный экран серверной попадут ИБП зданий.
+     селекторе: пропуск = на настенный экран серверной попадут ИБП зданий;
+  7. совмещённый «серверная + объекты» — счётчики «В сети / Нет на связи /
+     От батареи», две плитки-повтора (серверная и остальные объекты) и один
+     из двух матчеров площадки в каждом селекторе.
 
 Дополнительно, если рядом лежит `grafana-groups.py`, для каждого дашборда
 собираются копии группы (`make_group_dashboard`) в двух вариантах доступа —
@@ -272,6 +275,45 @@ def check_group_copies(module, dashes: dict, errors: list) -> int:
     return checked
 
 
+# Совмещённый экран «серверная + объекты»: слева плитки ИБП площадки dc_site,
+# справа — все остальные. Дисциплина та же, что у серверной, но матчеров два:
+# каждый селектор обязан быть отнесён либо к серверной (site=~"$dc_site"),
+# либо к остальным объектам (site!~"$dc_site") — селектор без матчера не
+# отнесён никуда, и фильтр группы в него не доедет.
+COMBINED_UID = "ups-combined"
+COMBINED_IN = 'site=~"$dc_site"'
+COMBINED_OUT = 'site!~"$dc_site"'
+
+
+def check_combined(name: str, dash: dict, errors: list) -> None:
+    """Совмещённый: счётчики, две плитки-повтора и матчеры в каждом селекторе."""
+    if dash.get("uid") != COMBINED_UID:
+        return
+
+    panels = dash.get("panels") or []
+    variables = (dash.get("templating") or {}).get("list") or []
+    if not any(v.get("name") == DC_VAR and v.get("type") == "constant" for v in variables):
+        errors.append(f"{name}: нет константы {DC_VAR} — неясно, какая площадка «серверная»")
+
+    for label, repeat in (("серверной", "instance_dc"), ("остальных объектов", "instance_rest")):
+        tiles = [p for p in panels if p.get("repeat") == repeat]
+        if len(tiles) != 1 or tiles[0].get("type") != "canvas" or not tiles[0].get("maxPerRow"):
+            errors.append(
+                f"{name}: нет плитки {label} (canvas, repeat: {repeat}, maxPerRow) — "
+                f"«один ИБП = одна плитка»")
+
+    for title in ("В сети", "Нет на связи", "От батареи"):
+        if find_panel(panels, title) is None:
+            errors.append(f"{name}: нет счётчика «{title}»")
+
+    for text in iter_strings(dash):
+        selectors = text.count('job="snmp"')
+        if selectors and text.count(COMBINED_IN) + text.count(COMBINED_OUT) < selectors:
+            errors.append(
+                f"{name}: селектор без {COMBINED_IN} / {COMBINED_OUT} — панель "
+                f"не отнесена ни к серверной, ни к остальным объектам: {text[:70]}")
+
+
 # Отчёт за период приходит на смену таймлайнам состояния. Таймлайн информативен
 # только когда состояние меняется: на здоровом парке он рисует сплошную зелёную
 # заливку, то есть не сообщает ничего. Отчёт даёт числа за выбранный период.
@@ -461,6 +503,7 @@ def main() -> int:
             check_report(name, dash, errors)
         check_monitor(name, dash, errors)
         check_dc_dashboard(name, dash, errors)
+        check_combined(name, dash, errors)
 
     for name, dash in dashes.items():
         links_total += check_links(name, dash, set(uids), errors)

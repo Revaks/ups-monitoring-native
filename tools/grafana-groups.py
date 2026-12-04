@@ -7,7 +7,8 @@
 #    1. создаёт организации Grafana по списку из groups.json;
 #    2. раскладывает файлы провижининга: свой Prometheus-датасорс в каждой
 #       организации и свой провайдер дашбордов (папка = страница группы);
-#    3. генерирует дашборды группы из штатных ups-overview.json и (если у
+#    3. генерирует дашборды группы из штатных ups-overview.json, ups-combined.json
+#       (совмещённый «серверная + объекты» — кладётся каждой группе) и (если у
 #       группы "monitor": true) ups-monitor.json, подставляя в запросы фильтр
 #       доступа: список площадок (метка site) и/или ручной regex по метке
 #       location — у электриков видны только ИБП их территорий;
@@ -208,8 +209,8 @@ def validate_config(cfg: dict) -> None:
             die(f"{where}: monitor должен быть true или false")
 
         home = g.get("home", "overview")
-        if home not in ("overview", "monitor"):
-            die(f"{where}: home должен быть 'overview' или 'monitor'")
+        if home not in ("overview", "monitor", "combined"):
+            die(f"{where}: home должен быть 'overview', 'monitor' или 'combined'")
         if home == "monitor" and not monitor:
             die(f"{where}: home = 'monitor', но monitor выключен — "
                 f"в организации не будет монитор-дашборда")
@@ -462,6 +463,17 @@ def main() -> None:
     elif any(g.get("monitor") for g in cfg["groups"]):
         die(f"группе включён monitor, но нет файла {monitor_path}")
 
+    # Совмещённый «серверная + объекты» кладётся каждой группе безусловно —
+    # как обзор, поэтому файл обязателен.
+    combined_path = cfg.get("base_combined", "grafana/dashboards/ups-combined.json")
+    if not combined_path.startswith("/"):
+        combined_path = os.path.join(install_dir, combined_path)
+    if os.path.isfile(combined_path):
+        with open(combined_path, encoding="utf-8") as fh:
+            combined_dash = json.load(fh)
+    else:
+        die(f"нет файла {combined_path} — совмещённый дашборд добавляется всем группам")
+
     api = Api(grafana_url, admin_user, admin_pass, args.dry_run)
     me = api.call("GET", "/api/user")
     if not me:
@@ -508,8 +520,13 @@ def main() -> None:
     for g in cfg["groups"]:
         filters = group_filters(g)
         matched = filter_matches(filters) if filters else None
-        # Обзор есть у всех; монитор — только у групп с "monitor": true.
-        dashboards = [("overview", base_dash, g["title"])]
+        # Обзор и совмещённый «серверная + объекты» есть у всех; монитор —
+        # только у групп с "monitor": true.
+        dashboards = [
+            ("overview", base_dash, g["title"]),
+            ("combined", combined_dash,
+             g.get("combined_title") or f"{g['title']} — серверная и объекты"),
+        ]
         if g.get("monitor"):
             dashboards.append((
                 "monitor", monitor_dash,
@@ -638,6 +655,8 @@ def main() -> None:
         for g in cfg["groups"]:
             if g.get("home", "overview") == "monitor" and monitor_dash:
                 uid = group_dashboard_uid(monitor_dash["uid"], g["slug"])
+            elif g.get("home") == "combined":
+                uid = group_dashboard_uid(combined_dash["uid"], g["slug"])
             else:
                 uid = group_dashboard_uid(base_dash["uid"], g["slug"])
             if args.dry_run:
