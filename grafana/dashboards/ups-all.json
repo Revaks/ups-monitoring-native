@@ -1,0 +1,1176 @@
+{
+  "uid": "ups-all",
+  "title": "ИБП — сводка по всем объектам",
+  "description": "Сводный экран по всему парку в стиле «ИБП — серверная»: плитка на каждый ИБП (4 в ряд), заряд и остаток до разряда крупно, подсветка источником питания. В отличие от «серверной» показывает и ЦОД, и площадки.",
+  "tags": [
+    "ups",
+    "summary"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "timepicker": {},
+  "graphTooltip": 0,
+  "editable": true,
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "instance",
+        "label": "ИБП",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "query": "query_result(up{job=\"snmp\"})",
+        "definition": "query_result(up{job=\"snmp\"})",
+        "regex": "/instance=\"([^\"]*)\"/",
+        "refresh": 2,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "hide": 0,
+        "description": "Какие плитки показывать. «All» — весь парк (ЦОД и площадки)."
+      }
+    ]
+  },
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "arrow-left",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "ИБП — обзор",
+      "tooltip": "Подробный дашборд по всем ИБП",
+      "type": "link",
+      "url": "/d/ups-overview/ups-overview"
+    },
+    {
+      "asDropdown": false,
+      "icon": "external link",
+      "includeVars": true,
+      "keepTime": false,
+      "tags": [],
+      "targetBlank": true,
+      "title": "Полный экран",
+      "tooltip": "Открыть этот экран в режиме киоска",
+      "type": "link",
+      "url": "/d/ups-all/ups-all?kiosk&_dash.hideTimePicker&_dash.hideVariables&_dash.hideLinks&refresh=30s&theme=dark"
+    }
+  ],
+  "panels": [
+    {
+      "id": 1000,
+      "type": "stat",
+      "title": "От батареи",
+      "description": "Сколько ИБП сейчас питают нагрузку от батареи (upsOutputSource = 5). Серый ноль — все от сети; красный — авария.",
+      "gridPos": {
+        "h": 3,
+        "w": 5,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "mappings": [],
+          "noValue": "—",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "#FF5B45",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background_solid",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "value_and_name",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "count(upsOutputSource{job=\"snmp\"} == 5) or vector(0)",
+          "instant": true,
+          "range": false,
+          "legendFormat": "от батареи"
+        }
+      ]
+    },
+    {
+      "id": 1001,
+      "type": "stat",
+      "title": "Нет связи",
+      "description": "ИБП, которые не отвечают по SNMP: выключены, пропала сеть, сломалась карта. Плитка такого ИБП — коричневая.",
+      "gridPos": {
+        "h": 3,
+        "w": 5,
+        "x": 5,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "mappings": [],
+          "noValue": "—",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "#F5B841",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background_solid",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "value_and_name",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "count(up{job=\"snmp\"} == 0) or vector(0)",
+          "instant": true,
+          "range": false,
+          "legendFormat": "нет связи"
+        }
+      ]
+    },
+    {
+      "id": 1002,
+      "type": "stat",
+      "title": "Байпас",
+      "description": "ИБП на байпасе (upsOutputSource = 4 или 9): нагрузка питается от сети напрямую, без защиты от отключения.",
+      "gridPos": {
+        "h": 3,
+        "w": 4,
+        "x": 10,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "mappings": [],
+          "noValue": "—",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "#F5B841",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background_solid",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "value_and_name",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "count(upsOutputSource{job=\"snmp\"} == 4 or upsOutputSource{job=\"snmp\"} == 9) or vector(0)",
+          "instant": true,
+          "range": false,
+          "legendFormat": "на байпасе"
+        }
+      ]
+    },
+    {
+      "id": 1003,
+      "type": "stat",
+      "title": "Мин. остаток",
+      "description": "ИБП с самым коротким расчётным временем работы от батареи (upsEstimatedMinutesRemaining). Меньше 10 минут — красный, меньше 20 — жёлтый.",
+      "gridPos": {
+        "h": 3,
+        "w": 5,
+        "x": 14,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "mappings": [],
+          "noValue": "—",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#FF5B45",
+                "value": null
+              },
+              {
+                "color": "#F5B841",
+                "value": 10
+              },
+              {
+                "color": "transparent",
+                "value": 20
+              }
+            ]
+          },
+          "unit": "suffix: мин",
+          "displayName": "${__field.labels.instance}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background_solid",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "value_and_name",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "bottomk(1, max by (instance)(upsEstimatedMinutesRemaining{job=\"snmp\"} unless on (instance) (upsEstimatedMinutesRemaining{job=\"snmp\"} == 0 unless on (instance) (upsOutputSource{job=\"snmp\"} == 5 or upsOutputSource{job=\"snmp\"} == 8))))",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 1004,
+      "type": "stat",
+      "title": "Последний опрос ИБП",
+      "description": "Сколько секунд назад Prometheus последний раз опрашивал ИБП. Жёлтый — больше 3 минут (опрос встал, цифры могут быть устаревшими), красный — больше 10.",
+      "gridPos": {
+        "h": 3,
+        "w": 5,
+        "x": 19,
+        "y": 0
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "mappings": [],
+          "noValue": "нет данных",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "#F5B841",
+                "value": 180
+              },
+              {
+                "color": "#FF5B45",
+                "value": 600
+              }
+            ]
+          },
+          "unit": "suffix: с назад"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background_solid",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showPercentChange": false,
+        "textMode": "value",
+        "wideLayout": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "time() - max(max_over_time(timestamp(up{job=\"snmp\"})[1h:1m]))",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 200,
+      "type": "canvas",
+      "title": "",
+      "transparent": true,
+      "repeat": "instance",
+      "repeatDirection": "h",
+      "maxPerRow": 4,
+      "description": "Плитка на каждый ИБП. Цвет — источник питания: тёмно-зелёная — от сети, красная — от батареи, жёлтая — байпас, коричневая — нет связи.",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 0,
+        "y": 3
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "mappings": [],
+          "noValue": "—",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Состояние"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "ОТ СЕТИ",
+                        "color": "#46D39A",
+                        "index": 0
+                      },
+                      "10": {
+                        "text": "ДРУГОЙ РЕЖИМ",
+                        "color": "#9AA0AA",
+                        "index": 1
+                      },
+                      "20": {
+                        "text": "НИЗКИЙ ЗАРЯД",
+                        "color": "#F5B841",
+                        "index": 2
+                      },
+                      "30": {
+                        "text": "БАЙПАС",
+                        "color": "#141516",
+                        "index": 3
+                      },
+                      "40": {
+                        "text": "НЕТ СВЯЗИ",
+                        "color": "#E6E7EE",
+                        "index": 4
+                      },
+                      "50": {
+                        "text": "БЕЗ ПИТАНИЯ",
+                        "color": "#FFFFFF",
+                        "index": 5
+                      },
+                      "60": {
+                        "text": "ОТ БАТАРЕИ",
+                        "color": "#141516",
+                        "index": 6
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Заливка"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#13281F",
+                      "value": null
+                    },
+                    {
+                      "color": "#2A2F37",
+                      "value": 10
+                    },
+                    {
+                      "color": "#3A2E12",
+                      "value": 20
+                    },
+                    {
+                      "color": "#F5B841",
+                      "value": 30
+                    },
+                    {
+                      "color": "#5C4A1E",
+                      "value": 40
+                    },
+                    {
+                      "color": "#8C1D18",
+                      "value": 50
+                    },
+                    {
+                      "color": "#FF5B45",
+                      "value": 60
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Текст"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#E6E7EE",
+                      "value": null
+                    },
+                    {
+                      "color": "#141516",
+                      "value": 30
+                    },
+                    {
+                      "color": "#FFFFFF",
+                      "value": 50
+                    },
+                    {
+                      "color": "#141516",
+                      "value": 60
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Заряд"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "-1": {
+                        "text": "—",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Остаток"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "-1": {
+                        "text": "—",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Заряд цвет"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#E6E7EE",
+                      "value": null
+                    },
+                    {
+                      "color": "#141516",
+                      "value": 100
+                    },
+                    {
+                      "color": "#F5B841",
+                      "value": 101
+                    },
+                    {
+                      "color": "#FF5B45",
+                      "value": 102
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Остаток цвет"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#E6E7EE",
+                      "value": null
+                    },
+                    {
+                      "color": "#141516",
+                      "value": 100
+                    },
+                    {
+                      "color": "#F5B841",
+                      "value": 101
+                    },
+                    {
+                      "color": "#FF5B45",
+                      "value": 102
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "labelsToFields",
+          "options": {
+            "keepLabels": [
+              "instance",
+              "location",
+              "m"
+            ],
+            "valueLabel": "m"
+          }
+        },
+        {
+          "id": "joinByField",
+          "options": {
+            "byField": "Time",
+            "mode": "outer"
+          }
+        }
+      ],
+      "options": {
+        "inlineEditing": false,
+        "showAdvancedTypes": true,
+        "panZoom": false,
+        "infinitePan": false,
+        "root": {
+          "type": "frame",
+          "name": "Плитка",
+          "background": {
+            "color": {
+              "fixed": "transparent"
+            }
+          },
+          "border": {
+            "color": {
+              "fixed": "transparent"
+            }
+          },
+          "constraint": {
+            "horizontal": "left",
+            "vertical": "top"
+          },
+          "placement": {
+            "left": 0,
+            "top": 0,
+            "width": 100,
+            "height": 100,
+            "rotation": 0
+          },
+          "elements": [
+            {
+              "type": "rectangle",
+              "name": "Плитка",
+              "config": {
+                "align": "center",
+                "valign": "middle",
+                "color": {
+                  "fixed": "#E6E7EE"
+                },
+                "size": 24,
+                "text": {
+                  "mode": "fixed",
+                  "fixed": ""
+                }
+              },
+              "background": {
+                "color": {
+                  "field": "Заливка",
+                  "fixed": "#13281F"
+                }
+              },
+              "border": {
+                "color": {
+                  "fixed": "transparent"
+                },
+                "radius": 10,
+                "width": 0
+              },
+              "constraint": {
+                "horizontal": "scale",
+                "vertical": "scale"
+              },
+              "placement": {
+                "left": 0,
+                "top": 0,
+                "right": 0,
+                "bottom": 0,
+                "rotation": 0
+              },
+              "connections": []
+            },
+            {
+              "type": "metric-value",
+              "name": "Имя",
+              "config": {
+                "align": "left",
+                "valign": "middle",
+                "color": {
+                  "field": "Текст",
+                  "fixed": "#E6E7EE"
+                },
+                "size": 36,
+                "text": {
+                  "mode": "field",
+                  "field": "instance",
+                  "fixed": ""
+                }
+              },
+              "background": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "border": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "constraint": {
+                "horizontal": "scale",
+                "vertical": "scale"
+              },
+              "placement": {
+                "left": 4,
+                "top": 6,
+                "right": 46,
+                "bottom": 76,
+                "rotation": 0
+              },
+              "connections": []
+            },
+            {
+              "type": "metric-value",
+              "name": "Состояние",
+              "config": {
+                "align": "right",
+                "valign": "middle",
+                "color": {
+                  "field": "Состояние",
+                  "fixed": "#E6E7EE"
+                },
+                "size": 24,
+                "text": {
+                  "mode": "field",
+                  "field": "Состояние",
+                  "fixed": ""
+                }
+              },
+              "background": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "border": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "constraint": {
+                "horizontal": "scale",
+                "vertical": "scale"
+              },
+              "placement": {
+                "left": 50,
+                "top": 8,
+                "right": 4,
+                "bottom": 78,
+                "rotation": 0
+              },
+              "connections": []
+            },
+            {
+              "type": "metric-value",
+              "name": "Ряд",
+              "config": {
+                "align": "left",
+                "valign": "middle",
+                "color": {
+                  "field": "Текст",
+                  "fixed": "#E6E7EE"
+                },
+                "size": 24,
+                "text": {
+                  "mode": "field",
+                  "field": "location",
+                  "fixed": ""
+                }
+              },
+              "background": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "border": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "constraint": {
+                "horizontal": "scale",
+                "vertical": "scale"
+              },
+              "placement": {
+                "left": 4,
+                "top": 26,
+                "right": 4,
+                "bottom": 64,
+                "rotation": 0
+              },
+              "connections": []
+            },
+            {
+              "type": "metric-value",
+              "name": "Заряд",
+              "config": {
+                "align": "center",
+                "valign": "middle",
+                "color": {
+                  "field": "Заряд цвет",
+                  "fixed": "#E6E7EE"
+                },
+                "size": 68,
+                "text": {
+                  "mode": "field",
+                  "field": "Заряд",
+                  "fixed": ""
+                }
+              },
+              "background": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "border": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "constraint": {
+                "horizontal": "scale",
+                "vertical": "scale"
+              },
+              "placement": {
+                "left": 2,
+                "top": 39,
+                "right": 50,
+                "bottom": 31,
+                "rotation": 0
+              },
+              "connections": []
+            },
+            {
+              "type": "metric-value",
+              "name": "Остаток",
+              "config": {
+                "align": "center",
+                "valign": "middle",
+                "color": {
+                  "field": "Остаток цвет",
+                  "fixed": "#E6E7EE"
+                },
+                "size": 68,
+                "text": {
+                  "mode": "field",
+                  "field": "Остаток",
+                  "fixed": ""
+                }
+              },
+              "background": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "border": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "constraint": {
+                "horizontal": "scale",
+                "vertical": "scale"
+              },
+              "placement": {
+                "left": 50,
+                "top": 39,
+                "right": 2,
+                "bottom": 31,
+                "rotation": 0
+              },
+              "connections": []
+            },
+            {
+              "type": "text",
+              "name": "Подпись заряда",
+              "config": {
+                "align": "center",
+                "valign": "middle",
+                "color": {
+                  "field": "Текст",
+                  "fixed": "#E6E7EE"
+                },
+                "size": 24,
+                "text": {
+                  "mode": "fixed",
+                  "fixed": "заряд, %"
+                }
+              },
+              "background": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "border": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "constraint": {
+                "horizontal": "scale",
+                "vertical": "scale"
+              },
+              "placement": {
+                "left": 2,
+                "top": 71,
+                "right": 50,
+                "bottom": 19,
+                "rotation": 0
+              },
+              "connections": []
+            },
+            {
+              "type": "text",
+              "name": "Подпись остатка",
+              "config": {
+                "align": "center",
+                "valign": "middle",
+                "color": {
+                  "field": "Текст",
+                  "fixed": "#E6E7EE"
+                },
+                "size": 24,
+                "text": {
+                  "mode": "fixed",
+                  "fixed": "до разряда, мин"
+                }
+              },
+              "background": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "border": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "constraint": {
+                "horizontal": "scale",
+                "vertical": "scale"
+              },
+              "placement": {
+                "left": 50,
+                "top": 71,
+                "right": 2,
+                "bottom": 19,
+                "rotation": 0
+              },
+              "connections": []
+            }
+          ]
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "label_replace(\nlabel_replace(\nmax by (instance, location) (\n(up{job=\"snmp\", instance=\"$instance\"} == 0) * 0 + 40\nor (upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 5 or upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 8) * 0 + 60\nor (upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 2) * 0 + 50\nor (upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 4 or upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 9) * 0 + 30\nor (upsBatteryStatus{job=\"snmp\", instance=\"$instance\"} >= 3) * 0 + 20\nor (upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 1 or upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 6 or upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 7) * 0 + 10\nor up{job=\"snmp\", instance=\"$instance\"} * 0\n),\n\"location\", \"—\", \"location\", \"^$\"),\n\"m\", \"Состояние\", \"\", \"\")",
+          "instant": true,
+          "range": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "B",
+          "expr": "label_replace(\nlabel_replace(\nmax by (instance, location) (\n(up{job=\"snmp\", instance=\"$instance\"} == 0) * 0 + 40\nor (upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 5 or upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 8) * 0 + 60\nor (upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 2) * 0 + 50\nor (upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 4 or upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 9) * 0 + 30\nor (upsBatteryStatus{job=\"snmp\", instance=\"$instance\"} >= 3) * 0 + 20\nor (upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 1 or upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 6 or upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 7) * 0 + 10\nor up{job=\"snmp\", instance=\"$instance\"} * 0\n),\n\"location\", \"—\", \"location\", \"^$\"),\n\"m\", \"Заливка\", \"\", \"\")",
+          "instant": true,
+          "range": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "C",
+          "expr": "label_replace(\nlabel_replace(\nmax by (instance, location) (\n(up{job=\"snmp\", instance=\"$instance\"} == 0) * 0 + 40\nor (upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 5 or upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 8) * 0 + 60\nor (upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 2) * 0 + 50\nor (upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 4 or upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 9) * 0 + 30\nor (upsBatteryStatus{job=\"snmp\", instance=\"$instance\"} >= 3) * 0 + 20\nor (upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 1 or upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 6 or upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 7) * 0 + 10\nor up{job=\"snmp\", instance=\"$instance\"} * 0\n),\n\"location\", \"—\", \"location\", \"^$\"),\n\"m\", \"Текст\", \"\", \"\")",
+          "instant": true,
+          "range": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "D",
+          "expr": "label_replace(\nlabel_replace(\nmax by (instance, location) (upsEstimatedChargeRemaining{job=\"snmp\", instance=\"$instance\"})\nor ((up{job=\"snmp\", instance=\"$instance\"} == 0) * 0 - 1),\n\"location\", \"—\", \"location\", \"^$\"),\n\"m\", \"Заряд\", \"\", \"\")",
+          "instant": true,
+          "range": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "E",
+          "expr": "label_replace(\nlabel_replace(\nmax by (instance, location) (\nupsEstimatedMinutesRemaining{job=\"snmp\", instance=\"$instance\"} unless on (instance, location) (upsEstimatedMinutesRemaining{job=\"snmp\", instance=\"$instance\"} == 0 unless on (instance, location) (upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 5 or upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 8))\nor (up{job=\"snmp\", instance=\"$instance\"} * 0 - 1)),\n\"location\", \"—\", \"location\", \"^$\"),\n\"m\", \"Остаток\", \"\", \"\")",
+          "instant": true,
+          "range": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "F",
+          "expr": "label_replace(\nlabel_replace(\nmax by (instance, location) (\n(upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 2 or upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 4 or upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 5 or upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 8 or upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 9) * 0 + 100\nor (upsBatteryStatus{job=\"snmp\", instance=\"$instance\"} >= 3) * 0 + 102\nor (upsEstimatedChargeRemaining{job=\"snmp\", instance=\"$instance\"} < 20) * 0 + 102\nor (upsEstimatedChargeRemaining{job=\"snmp\", instance=\"$instance\"} < 50) * 0 + 101\nor up{job=\"snmp\", instance=\"$instance\"} * 0\n),\n\"location\", \"—\", \"location\", \"^$\"),\n\"m\", \"Заряд цвет\", \"\", \"\")",
+          "instant": true,
+          "range": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "G",
+          "expr": "label_replace(\nlabel_replace(\nmax by (instance, location) (\n(upsEstimatedMinutesRemaining{job=\"snmp\", instance=\"$instance\"} == 0 unless on (instance, location) (upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 5 or upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 8)) * 0 + 100\nor (upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 2 or upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 4 or upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 5 or upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 8 or upsOutputSource{job=\"snmp\", instance=\"$instance\"} == 9) * 0 + 100\nor (upsEstimatedMinutesRemaining{job=\"snmp\", instance=\"$instance\"} < 10) * 0 + 102\nor (upsEstimatedMinutesRemaining{job=\"snmp\", instance=\"$instance\"} < 20) * 0 + 101\nor up{job=\"snmp\", instance=\"$instance\"} * 0\n),\n\"location\", \"—\", \"location\", \"^$\"),\n\"m\", \"Остаток цвет\", \"\", \"\")",
+          "instant": true,
+          "range": false
+        }
+      ]
+    }
+  ]
+}
