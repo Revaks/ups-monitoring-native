@@ -11,7 +11,9 @@
 #       (совмещённый «серверная + объекты» — кладётся каждой группе) и (если у
 #       группы "monitor": true) ups-monitor.json, подставляя в запросы фильтр
 #       доступа: список площадок (метка site) и/или ручной regex по метке
-#       location — у электриков видны только ИБП их территорий;
+#       location — у электриков видны только ИБП их территорий. Явные списки
+#       ИБП в переменных (настраиваемые колонки) фильтруются по меткам из
+#       Prometheus: иначе копия показала бы пустые плитки чужих устройств;
 #    4. создаёт локальные аккаунты с ролью Viewer в нужной организации;
 #    5. ставит домашний дашборд организации (лендинг после входа); для
 #       диспетчерской можно указать "home": "monitor" — тогда после входа
@@ -30,6 +32,7 @@ import argparse
 import base64
 import json
 import os
+import re
 import secrets
 import string
 import subprocess
@@ -337,6 +340,61 @@ def group_dashboard_uid(base_uid: str, slug: str) -> str:
     return f"{base_uid}-{slug}"
 
 
+def fetch_instance_labels(ds_url: str):
+    """Карта «ИБП -> его метки site/location» из Prometheus. None — недоступен.
+
+    Нужна, чтобы копии дашбордов группы не показывали чужие плитки: фильтр
+    в запросах (`site=~…`) данные скроет, но явный список ИБП в переменной
+    колонки остался бы общим и дал пустые плитки чужих устройств.
+    """
+    url = ds_url.rstrip("/") + "/api/v1/series?" + urllib.parse.urlencode(
+        {"match[]": 'up{job="snmp"}'})
+    try:
+        with urllib.request.urlopen(url, timeout=15) as resp:
+            data = json.loads(resp.read())["data"]
+    except Exception:  # noqa: BLE001
+        return None
+    instances = {}
+    for series in data:
+        instance = series.get("instance")
+        if instance:
+            instances[instance] = series
+    return instances
+
+
+def filter_custom_variables(dash: dict, filters, instances) -> int:
+    """Оставляет в явных списках ИБП только устройства, видимые группе.
+
+    Возвращает число убранных значений. Неизвестные Prometheus имена
+    сохраняются: ИБП мог появиться в targets, но ещё не попасть в серию `up`.
+    """
+    if not filters or not instances:
+        return 0
+    dropped = 0
+    for var in (dash.get("templating") or {}).get("list") or []:
+        if var.get("type") != "custom":
+            continue
+        names = [n.strip() for n in (var.get("query") or "").split(",") if n.strip()]
+        if not names:
+            continue
+        kept = []
+        for name in names:
+            labels = instances.get(name)
+            if labels is None:
+                kept.append(name)
+                continue
+            if all(re.fullmatch(rx, labels.get(label, "")) for label, rx in filters):
+                kept.append(name)
+            else:
+                dropped += 1
+        if len(kept) == len(names):
+            continue
+        var["query"] = var["definition"] = ",".join(kept)
+        var["options"] = ([{"selected": True, "text": "All", "value": "$__all"}]
+                          + [{"selected": False, "text": n, "value": n} for n in kept])
+    return dropped
+
+
 def make_group_dashboard(base: dict, slug: str, title: str, regex=None,
                          *, sites=None, uid=None, uid_map=None) -> tuple:
     dash = json.loads(json.dumps(base))  # глубокая копия
@@ -517,6 +575,13 @@ def main() -> None:
 
     # --- 2. дашборды в файлы ---
     step("Дашборды групп")
+    # Явные списки ИБП в переменных колонок («custom») общие для всех копий:
+    # без фильтрации чужие имена дают пустые плитки «Field not found». Карта
+    # меток берётся из Prometheus, того же, что отдаёт данные организациям.
+    instances = fetch_instance_labels(ds_url)
+    if instances is None:
+        log("    ! Prometheus недоступен — списки ИБП в переменных не отфильтрованы "
+            "по площадкам группы (копии покажут пустые плитки чужих ИБП)")
     for g in cfg["groups"]:
         filters = group_filters(g)
         matched = filter_matches(filters) if filters else None
@@ -542,6 +607,7 @@ def main() -> None:
                 base, g["slug"], title,
                 g.get("location_filter"), sites=g.get("sites"),
                 uid=uid_map[base["uid"]], uid_map=uid_map)
+            hidden = filter_custom_variables(dash, filters, instances)
             if kind == "monitor":
                 dash["tags"] = sorted(set(dash.get("tags", []) + ["monitor"]))
             elif not g.get("monitor") and monitor_dash:
@@ -552,6 +618,8 @@ def main() -> None:
             target = os.path.join(target_dir, f"{dash['uid']}.json")
             note = (f"{kind}: доступ: {describe_filters(filters)}, замен: {replaced}, "
                     f"ссылок на копии: {links}")
+            if hidden:
+                note += f", убрано чужих ИБП из списков: {hidden}"
             if matched is not None:
                 note += f", под фильтр попадает ИБП: {matched}"
             if args.dry_run:
