@@ -205,8 +205,11 @@ nano /root/groups.json
   (см. [install.md](install.md#обновление));
 * `combined_title` — своё название для копии совмещённого дашборда; по
   умолчанию `<title группы> — серверная и объекты` (uid `ups-combined-<slug>`);
-* `home` — `overview` (по умолчанию), `monitor` или `combined`: что открывать
-  после входа. `monitor` допустим только вместе с `"monitor": true`;
+* **сводка** («ИБП — сводка по всем объектам», uid `ups-all-<slug>`) кладётся
+  группе автоматически, когда в установке есть `grafana/dashboards/ups-all.json`;
+  своё название — `summary_title`, отключить для группы — `"summary": false`;
+* `home` — `overview` (по умолчанию), `monitor`, `combined` или `summary`: что
+  открывать после входа. `monitor` допустим только вместе с `"monitor": true`;
 * `users` — кого завести; пароли генерируются и печатаются один раз;
 * `datasource_url: null` — адрес Prometheus берётся из `PROMETHEUS_PORT` в `.env`
   (указывайте явно только если Prometheus на другом хосте).
@@ -265,6 +268,7 @@ grafana/provisioning/dashboards/groups.yml        # провайдер дашб�
 grafana/dashboards-groups/<slug>/ups-<slug>.json  # страница группы («ИБП — обзор»)
 grafana/dashboards-groups/<slug>/ups-combined-<slug>.json  # «серверная + объекты» — всем группам
 grafana/dashboards-groups/<slug>/ups-monitor-<slug>.json  # если monitor: true
+grafana/dashboards-groups/<slug>/ups-all-<slug>.json      # сводка, если есть ups-all.json
 ```
 
 Эти файлы — «ваши», обновление стека их не затирает: установщик копирует файлы

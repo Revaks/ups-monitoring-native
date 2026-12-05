@@ -212,8 +212,8 @@ def validate_config(cfg: dict) -> None:
             die(f"{where}: monitor должен быть true или false")
 
         home = g.get("home", "overview")
-        if home not in ("overview", "monitor", "combined"):
-            die(f"{where}: home должен быть 'overview', 'monitor' или 'combined'")
+        if home not in ("overview", "monitor", "combined", "summary"):
+            die(f"{where}: home должен быть 'overview', 'monitor', 'combined' или 'summary'")
         if home == "monitor" and not monitor:
             die(f"{where}: home = 'monitor', но monitor выключен — "
                 f"в организации не будет монитор-дашборда")
@@ -532,6 +532,16 @@ def main() -> None:
     else:
         die(f"нет файла {combined_path} — совмещённый дашборд добавляется всем группам")
 
+    # Сводный экран в стиле серверной — необязательный: старые установки без
+    # ups-all.json продолжают работать, а группы получают его, если файл есть.
+    all_path = cfg.get("base_all", "grafana/dashboards/ups-all.json")
+    if not all_path.startswith("/"):
+        all_path = os.path.join(install_dir, all_path)
+    all_dash = None
+    if os.path.isfile(all_path):
+        with open(all_path, encoding="utf-8") as fh:
+            all_dash = json.load(fh)
+
     api = Api(grafana_url, admin_user, admin_pass, args.dry_run)
     me = api.call("GET", "/api/user")
     if not me:
@@ -596,6 +606,11 @@ def main() -> None:
             dashboards.append((
                 "monitor", monitor_dash,
                 g.get("monitor_title") or f"{g['title']} — монитор"))
+        # Сводка в стиле серверной — всем группам, когда файл есть.
+        if all_dash is not None and g.get("summary", True):
+            dashboards.append((
+                "all", all_dash,
+                g.get("summary_title") or f"{g['title']} — сводка"))
         # Карта uid нужна заранее: копии ссылаются друг на друга
         # (/d/ups-<slug>/ <-> /d/ups-monitor-<slug>/), а не на Main Org.
         uid_map = {
@@ -721,10 +736,13 @@ def main() -> None:
         log(f"    sudo python3 {os.path.basename(__file__)} --config {args.config}")
     else:
         for g in cfg["groups"]:
-            if g.get("home", "overview") == "monitor" and monitor_dash:
+            home = g.get("home", "overview")
+            if home == "monitor" and monitor_dash:
                 uid = group_dashboard_uid(monitor_dash["uid"], g["slug"])
-            elif g.get("home") == "combined":
+            elif home == "combined":
                 uid = group_dashboard_uid(combined_dash["uid"], g["slug"])
+            elif home == "summary" and all_dash:
+                uid = group_dashboard_uid(all_dash["uid"], g["slug"])
             else:
                 uid = group_dashboard_uid(base_dash["uid"], g["slug"])
             if args.dry_run:
