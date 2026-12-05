@@ -2202,7 +2202,7 @@
                 "uid": "prometheus"
               },
               "refId": "A",
-              "expr": "up{job=\"snmp\", site=~\"$site\", instance=\"$instance\"}",
+              "expr": "up{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"}",
               "instant": true,
               "range": false,
               "format": "table"
@@ -2291,7 +2291,7 @@
                 "uid": "prometheus"
               },
               "refId": "A",
-              "expr": "upsIdentModel{job=\"snmp\", site=~\"$site\", instance=\"$instance\"}",
+              "expr": "upsIdentModel{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"}",
               "instant": true,
               "range": false,
               "legendFormat": "{{upsIdentModel}}"
@@ -2354,7 +2354,7 @@
                 "uid": "prometheus"
               },
               "refId": "A",
-              "expr": "upsIdentUPSSoftwareVersion{job=\"snmp\", site=~\"$site\", instance=\"$instance\"}",
+              "expr": "upsIdentUPSSoftwareVersion{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"}",
               "instant": true,
               "range": false,
               "legendFormat": "{{upsIdentUPSSoftwareVersion}}"
@@ -2417,7 +2417,7 @@
                 "uid": "prometheus"
               },
               "refId": "A",
-              "expr": "upsIdentAgentSoftwareVersion{job=\"snmp\", site=~\"$site\", instance=\"$instance\"}",
+              "expr": "upsIdentAgentSoftwareVersion{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"}",
               "instant": true,
               "range": false,
               "legendFormat": "{{upsIdentAgentSoftwareVersion}}"
@@ -2480,7 +2480,7 @@
                 "uid": "prometheus"
               },
               "refId": "A",
-              "expr": "max(upsInputLineBads{job=\"snmp\", site=~\"$site\", instance=\"$instance\"})",
+              "expr": "max(upsInputLineBads{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"})",
               "instant": true,
               "range": false
             }
@@ -3317,7 +3317,7 @@
                 "uid": "prometheus"
               },
               "refId": "A",
-              "expr": "max(upsInputVoltage{job=\"snmp\", site=~\"$site\", instance=\"$instance\"})",
+              "expr": "max(upsInputVoltage{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"})",
               "instant": true,
               "range": false,
               "legendFormat": "Вход, В"
@@ -3328,7 +3328,7 @@
                 "uid": "prometheus"
               },
               "refId": "B",
-              "expr": "max(upsOutputSource{job=\"snmp\", site=~\"$site\", instance=\"$instance\"})",
+              "expr": "max(upsOutputSource{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"})",
               "instant": true,
               "range": false,
               "legendFormat": "Источник"
@@ -3339,7 +3339,7 @@
                 "uid": "prometheus"
               },
               "refId": "C",
-              "expr": "max(upsOutputPercentLoad{job=\"snmp\", site=~\"$site\", instance=\"$instance\"})",
+              "expr": "max(upsOutputPercentLoad{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"})",
               "instant": true,
               "range": false,
               "legendFormat": "Нагрузка, %"
@@ -3350,7 +3350,7 @@
                 "uid": "prometheus"
               },
               "refId": "D",
-              "expr": "max(upsEstimatedChargeRemaining{job=\"snmp\", site=~\"$site\", instance=\"$instance\"})",
+              "expr": "max(upsEstimatedChargeRemaining{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"})",
               "instant": true,
               "range": false,
               "legendFormat": "Заряд, %"
@@ -3361,7 +3361,7 @@
                 "uid": "prometheus"
               },
               "refId": "E",
-              "expr": "max(upsEstimatedMinutesRemaining{job=\"snmp\", site=~\"$site\", instance=\"$instance\"} unless on (instance) (upsEstimatedMinutesRemaining{job=\"snmp\", site=~\"$site\", instance=\"$instance\"} == 0 unless on (instance) (upsOutputSource{job=\"snmp\", site=~\"$site\", instance=\"$instance\"} == 5 or upsOutputSource{job=\"snmp\", site=~\"$site\", instance=\"$instance\"} == 8))) or on() vector(-1)",
+              "expr": "max(upsEstimatedMinutesRemaining{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"} unless on (instance) (upsEstimatedMinutesRemaining{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"} == 0 unless on (instance) (upsOutputSource{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"} == 5 or upsOutputSource{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"} == 8))) or on() vector(-1)",
               "instant": true,
               "range": false,
               "legendFormat": "Остаток, мин"
@@ -3372,7 +3372,7 @@
                 "uid": "prometheus"
               },
               "refId": "F",
-              "expr": "max(upsInputVoltage{job=\"snmp\", site=~\"$site\", instance=\"$instance\"})",
+              "expr": "max(upsInputVoltage{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"})",
               "instant": true,
               "range": false,
               "legendFormat": "линия сети"
@@ -3383,7 +3383,7 @@
                 "uid": "prometheus"
               },
               "refId": "G",
-              "expr": "max(upsOutputSource{job=\"snmp\", site=~\"$site\", instance=\"$instance\"})",
+              "expr": "max(upsOutputSource{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"})",
               "instant": true,
               "range": false,
               "legendFormat": "линия батареи"
@@ -3457,7 +3457,7 @@
                 "uid": "prometheus"
               },
               "refId": "A",
-              "expr": "max(upsEstimatedMinutesRemaining{job=\"snmp\", site=~\"$site\", instance=\"$instance\"} unless on (instance) (upsEstimatedMinutesRemaining{job=\"snmp\", site=~\"$site\", instance=\"$instance\"} == 0 unless on (instance) (upsOutputSource{job=\"snmp\", site=~\"$site\", instance=\"$instance\"} == 5 or upsOutputSource{job=\"snmp\", site=~\"$site\", instance=\"$instance\"} == 8)))",
+              "expr": "max(upsEstimatedMinutesRemaining{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"} unless on (instance) (upsEstimatedMinutesRemaining{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"} == 0 unless on (instance) (upsOutputSource{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"} == 5 or upsOutputSource{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"} == 8)))",
               "instant": false,
               "range": true,
               "legendFormat": "Остаток работы"
@@ -3531,7 +3531,7 @@
                 "uid": "prometheus"
               },
               "refId": "A",
-              "expr": "max(upsEstimatedChargeRemaining{job=\"snmp\", site=~\"$site\", instance=\"$instance\"})",
+              "expr": "max(upsEstimatedChargeRemaining{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"})",
               "instant": false,
               "range": true,
               "legendFormat": "Заряд батареи"
@@ -3605,7 +3605,7 @@
                 "uid": "prometheus"
               },
               "refId": "A",
-              "expr": "max(upsOutputPercentLoad{job=\"snmp\", site=~\"$site\", instance=\"$instance\"})",
+              "expr": "max(upsOutputPercentLoad{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"})",
               "instant": false,
               "range": true,
               "legendFormat": "Нагрузка"
@@ -3679,7 +3679,7 @@
                 "uid": "prometheus"
               },
               "refId": "A",
-              "expr": "max(upsInputVoltage{job=\"snmp\", site=~\"$site\", instance=\"$instance\"})",
+              "expr": "max(upsInputVoltage{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"})",
               "instant": false,
               "range": true,
               "legendFormat": "Входное напряжение"
@@ -3765,7 +3765,7 @@
                 "uid": "prometheus"
               },
               "refId": "A",
-              "expr": "up{job=\"snmp\", site=~\"$site\", instance=\"$instance\"}",
+              "expr": "up{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"}",
               "instant": true,
               "range": false
             }
@@ -3881,7 +3881,7 @@
                 "uid": "prometheus"
               },
               "refId": "A",
-              "expr": "max(upsOutputSource{job=\"snmp\", site=~\"$site\", instance=\"$instance\"})",
+              "expr": "max(upsOutputSource{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"})",
               "instant": true,
               "range": false
             }
@@ -3950,7 +3950,7 @@
                 "uid": "prometheus"
               },
               "refId": "A",
-              "expr": "max(upsAlarmsPresent{job=\"snmp\", site=~\"$site\", instance=\"$instance\"})",
+              "expr": "max(upsAlarmsPresent{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"})",
               "instant": true,
               "range": false
             }
@@ -4015,7 +4015,7 @@
                 "uid": "prometheus"
               },
               "refId": "A",
-              "expr": "max(upsOutputVoltage{job=\"snmp\", site=~\"$site\", instance=\"$instance\"})",
+              "expr": "max(upsOutputVoltage{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"})",
               "instant": true,
               "range": false
             }
@@ -4080,7 +4080,7 @@
                 "uid": "prometheus"
               },
               "refId": "A",
-              "expr": "max(upsOutputPower{job=\"snmp\", site=~\"$site\", instance=\"$instance\"})",
+              "expr": "max(upsOutputPower{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"})",
               "instant": true,
               "range": false
             }
@@ -4145,7 +4145,7 @@
                 "uid": "prometheus"
               },
               "refId": "A",
-              "expr": "max(upsOutputCurrent{job=\"snmp\", site=~\"$site\", instance=\"$instance\"})",
+              "expr": "max(upsOutputCurrent{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"})",
               "instant": true,
               "range": false
             }
@@ -4218,7 +4218,7 @@
                 "uid": "prometheus"
               },
               "refId": "A",
-              "expr": "(max(upsInputFrequency{job=\"snmp\", site=~\"$site\", instance=\"$instance\"}) > 100) / 10 or max(upsInputFrequency{job=\"snmp\", site=~\"$site\", instance=\"$instance\"})",
+              "expr": "(max(upsInputFrequency{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"}) > 100) / 10 or max(upsInputFrequency{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"})",
               "instant": true,
               "range": false
             }
@@ -4287,7 +4287,7 @@
                 "uid": "prometheus"
               },
               "refId": "A",
-              "expr": "max(upsSecondsOnBattery{job=\"snmp\", site=~\"$site\", instance=\"$instance\"})",
+              "expr": "max(upsSecondsOnBattery{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"})",
               "instant": true,
               "range": false
             }
@@ -4414,7 +4414,7 @@
                 "uid": "prometheus"
               },
               "refId": "A",
-              "expr": "max(upsEstimatedChargeRemaining{job=\"snmp\", site=~\"$site\", instance=\"$instance\"})",
+              "expr": "max(upsEstimatedChargeRemaining{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"})",
               "instant": false,
               "range": true,
               "legendFormat": "Заряд, %"
@@ -4425,7 +4425,7 @@
                 "uid": "prometheus"
               },
               "refId": "B",
-              "expr": "max(upsOutputPercentLoad{job=\"snmp\", site=~\"$site\", instance=\"$instance\"})",
+              "expr": "max(upsOutputPercentLoad{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"})",
               "instant": false,
               "range": true,
               "legendFormat": "Нагрузка, %"
@@ -4436,7 +4436,7 @@
                 "uid": "prometheus"
               },
               "refId": "C",
-              "expr": "max(upsOutputSource{job=\"snmp\", site=~\"$site\", instance=\"$instance\"} == bool 5) * 100",
+              "expr": "max(upsOutputSource{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"} == bool 5) * 100",
               "instant": false,
               "range": true,
               "legendFormat": "от батареи"
@@ -4528,7 +4528,7 @@
                 "uid": "prometheus"
               },
               "refId": "A",
-              "expr": "max(upsEstimatedMinutesRemaining{job=\"snmp\", site=~\"$site\", instance=\"$instance\"} unless on (instance) (upsEstimatedMinutesRemaining{job=\"snmp\", site=~\"$site\", instance=\"$instance\"} == 0 unless on (instance) (upsOutputSource{job=\"snmp\", site=~\"$site\", instance=\"$instance\"} == 5 or upsOutputSource{job=\"snmp\", site=~\"$site\", instance=\"$instance\"} == 8)))",
+              "expr": "max(upsEstimatedMinutesRemaining{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"} unless on (instance) (upsEstimatedMinutesRemaining{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"} == 0 unless on (instance) (upsOutputSource{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"} == 5 or upsOutputSource{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"} == 8)))",
               "instant": false,
               "range": true,
               "legendFormat": "Остаток, мин"
@@ -4620,7 +4620,7 @@
                 "uid": "prometheus"
               },
               "refId": "A",
-              "expr": "max(upsInputVoltage{job=\"snmp\", site=~\"$site\", instance=\"$instance\"})",
+              "expr": "max(upsInputVoltage{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"})",
               "instant": false,
               "range": true,
               "legendFormat": "Вход, В"
@@ -4631,7 +4631,7 @@
                 "uid": "prometheus"
               },
               "refId": "B",
-              "expr": "max(upsOutputVoltage{job=\"snmp\", site=~\"$site\", instance=\"$instance\"})",
+              "expr": "max(upsOutputVoltage{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"})",
               "instant": false,
               "range": true,
               "legendFormat": "Выход, В"
@@ -4731,7 +4731,7 @@
                 "uid": "prometheus"
               },
               "refId": "A",
-              "expr": "max(upsBatteryTemperature{job=\"snmp\", site=~\"$site\", instance=\"$instance\"})",
+              "expr": "max(upsBatteryTemperature{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"})",
               "instant": false,
               "range": true,
               "legendFormat": "Темп., °C"
@@ -4856,7 +4856,7 @@
                 "uid": "prometheus"
               },
               "refId": "A",
-              "expr": "max(upsOutputSource{job=\"snmp\", site=~\"$site\", instance=\"$instance\"})",
+              "expr": "max(upsOutputSource{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"})",
               "instant": false,
               "range": true,
               "legendFormat": "источник"
@@ -4934,7 +4934,7 @@
                 "uid": "prometheus"
               },
               "refId": "A",
-              "expr": "max(upsAlarmsPresent{job=\"snmp\", site=~\"$site\", instance=\"$instance\"})",
+              "expr": "max(upsAlarmsPresent{job=\"snmp\", site=~\"$site\", instance=~\"$instance\"})",
               "instant": false,
               "range": true,
               "legendFormat": "тревог"

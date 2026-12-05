@@ -260,11 +260,13 @@ class OtherDashboards(CheckerCase):
         to_regex_match(panel_by_id(broken, 400), "site")
         self.assert_rejected("ups-overview.json", broken, "точн", "site")
 
-    def test_row_panel_filtered_by_regex_is_rejected(self):
-        # секция «ИБП: $instance» повторяется по ИБП: панели внутри получают одно имя
+    def test_row_panels_may_use_regex_match(self):
+        # внутри повторяющейся строки Grafana форматирует мультивыбор как regex;
+        # точное «=» там ломает запрос при выборе нескольких ИБП (v1.12.2)
         broken = load("ups-overview")
         inner = to_regex_match(first_row_panel(broken), "instance")
-        self.assert_rejected("ups-overview.json", broken, "точн", inner.get("title") or inner["type"])
+        self.assertEqual(self.errors_for("ups-overview.json", broken), [])
+        self.assertIn('instance=~"$instance"', inner["targets"][0]["expr"])
 
     def test_row_repeat_variable_listing_history_is_rejected(self):
         for name in ("ups-dc", "ups-overview"):
