@@ -58,8 +58,8 @@
           "type": "prometheus",
           "uid": "prometheus"
         },
-        "query": "label_values(up{job=\"snmp\", site=~\"$dc_site\"}, instance)",
-        "definition": "label_values(up{job=\"snmp\", site=~\"$dc_site\"}, instance)",
+        "query": "query_result(up{job=\"snmp\", site=~\"$dc_site\"})",
+        "definition": "query_result(up{job=\"snmp\", site=~\"$dc_site\"})",
         "refresh": 2,
         "sort": 1,
         "multi": true,
@@ -75,7 +75,8 @@
           ]
         },
         "hide": 0,
-        "description": "Какие плитки показывать. «All» — плитка на каждый ИБП серверной."
+        "description": "Какие плитки показывать. «All» — плитка на каждый ИБП серверной.",
+        "regex": "/instance=\"([^\"]*)\"/"
       }
     ]
   },
@@ -351,10 +352,7 @@
                 "value": 10
               },
               {
-                "color": [
-                  "transparent",
-                  null
-                ],
+                "color": "transparent",
                 "value": 20
               }
             ]
@@ -387,7 +385,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "bottomk(1, max by (instance) (upsEstimatedMinutesRemaining{job=\"snmp\", site=~\"$dc_site\"}))",
+          "expr": "bottomk(1, max by (instance)(upsEstimatedMinutesRemaining{job=\"snmp\", site=~\"$dc_site\"} unless on (instance) (upsEstimatedMinutesRemaining{job=\"snmp\", site=~\"$dc_site\"} == 0 unless on (instance) (upsOutputSource{job=\"snmp\", site=~\"$dc_site\"} == 5 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\"} == 8))))",
           "instant": true,
           "range": false
         }
@@ -1123,7 +1121,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "label_replace(\nlabel_replace(\nmax by (instance, location) (\n(up{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 0) * 0 + 40\nor (upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 5 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 8) * 0 + 60\nor (upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 2) * 0 + 50\nor (upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 4 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 9) * 0 + 30\nor (upsBatteryStatus{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} >= 3) * 0 + 20\nor (upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 1 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 6 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 7) * 0 + 10\nor up{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} * 0\n),\n\"location\", \"—\", \"location\", \"^$\"),\n\"m\", \"Состояние\", \"\", \"\")",
+          "expr": "label_replace(\nlabel_replace(\nmax by (instance, location) (\n(up{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 0) * 0 + 40\nor (upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 5 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 8) * 0 + 60\nor (upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 2) * 0 + 50\nor (upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 4 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 9) * 0 + 30\nor (upsBatteryStatus{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} >= 3) * 0 + 20\nor (upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 1 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 6 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 7) * 0 + 10\nor up{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} * 0\n),\n\"location\", \"—\", \"location\", \"^$\"),\n\"m\", \"Состояние\", \"\", \"\")",
           "instant": true,
           "range": false
         },
@@ -1133,7 +1131,7 @@
             "uid": "prometheus"
           },
           "refId": "B",
-          "expr": "label_replace(\nlabel_replace(\nmax by (instance, location) (\n(up{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 0) * 0 + 40\nor (upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 5 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 8) * 0 + 60\nor (upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 2) * 0 + 50\nor (upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 4 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 9) * 0 + 30\nor (upsBatteryStatus{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} >= 3) * 0 + 20\nor (upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 1 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 6 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 7) * 0 + 10\nor up{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} * 0\n),\n\"location\", \"—\", \"location\", \"^$\"),\n\"m\", \"Заливка\", \"\", \"\")",
+          "expr": "label_replace(\nlabel_replace(\nmax by (instance, location) (\n(up{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 0) * 0 + 40\nor (upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 5 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 8) * 0 + 60\nor (upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 2) * 0 + 50\nor (upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 4 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 9) * 0 + 30\nor (upsBatteryStatus{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} >= 3) * 0 + 20\nor (upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 1 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 6 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 7) * 0 + 10\nor up{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} * 0\n),\n\"location\", \"—\", \"location\", \"^$\"),\n\"m\", \"Заливка\", \"\", \"\")",
           "instant": true,
           "range": false
         },
@@ -1143,7 +1141,7 @@
             "uid": "prometheus"
           },
           "refId": "C",
-          "expr": "label_replace(\nlabel_replace(\nmax by (instance, location) (\n(up{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 0) * 0 + 40\nor (upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 5 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 8) * 0 + 60\nor (upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 2) * 0 + 50\nor (upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 4 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 9) * 0 + 30\nor (upsBatteryStatus{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} >= 3) * 0 + 20\nor (upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 1 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 6 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 7) * 0 + 10\nor up{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} * 0\n),\n\"location\", \"—\", \"location\", \"^$\"),\n\"m\", \"Текст\", \"\", \"\")",
+          "expr": "label_replace(\nlabel_replace(\nmax by (instance, location) (\n(up{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 0) * 0 + 40\nor (upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 5 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 8) * 0 + 60\nor (upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 2) * 0 + 50\nor (upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 4 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 9) * 0 + 30\nor (upsBatteryStatus{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} >= 3) * 0 + 20\nor (upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 1 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 6 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 7) * 0 + 10\nor up{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} * 0\n),\n\"location\", \"—\", \"location\", \"^$\"),\n\"m\", \"Текст\", \"\", \"\")",
           "instant": true,
           "range": false
         },
@@ -1153,7 +1151,7 @@
             "uid": "prometheus"
           },
           "refId": "D",
-          "expr": "label_replace(\nlabel_replace(\nmax by (instance, location) (upsEstimatedChargeRemaining{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"})\nor ((up{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 0) * 0 - 1),\n\"location\", \"—\", \"location\", \"^$\"),\n\"m\", \"Заряд\", \"\", \"\")",
+          "expr": "label_replace(\nlabel_replace(\nmax by (instance, location) (upsEstimatedChargeRemaining{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"})\nor ((up{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 0) * 0 - 1),\n\"location\", \"—\", \"location\", \"^$\"),\n\"m\", \"Заряд\", \"\", \"\")",
           "instant": true,
           "range": false
         },
@@ -1163,7 +1161,7 @@
             "uid": "prometheus"
           },
           "refId": "E",
-          "expr": "label_replace(\nlabel_replace(\nmax by (instance, location) (upsEstimatedMinutesRemaining{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"})\nor ((up{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 0) * 0 - 1),\n\"location\", \"—\", \"location\", \"^$\"),\n\"m\", \"Остаток\", \"\", \"\")",
+          "expr": "label_replace(\nlabel_replace(\nmax by (instance, location) (\nupsEstimatedMinutesRemaining{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} unless on (instance, location) (upsEstimatedMinutesRemaining{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 0 unless on (instance, location) (upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 5 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 8))\nor (up{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} * 0 - 1)),\n\"location\", \"—\", \"location\", \"^$\"),\n\"m\", \"Остаток\", \"\", \"\")",
           "instant": true,
           "range": false
         },
@@ -1173,7 +1171,7 @@
             "uid": "prometheus"
           },
           "refId": "F",
-          "expr": "label_replace(\nlabel_replace(\nmax by (instance, location) (\n(upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 2 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 4 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 5 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 8 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 9) * 0 + 100\nor (upsBatteryStatus{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} >= 3) * 0 + 102\nor (upsEstimatedChargeRemaining{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} < 20) * 0 + 102\nor (upsEstimatedChargeRemaining{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} < 50) * 0 + 101\nor up{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} * 0\n),\n\"location\", \"—\", \"location\", \"^$\"),\n\"m\", \"Заряд цвет\", \"\", \"\")",
+          "expr": "label_replace(\nlabel_replace(\nmax by (instance, location) (\n(upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 2 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 4 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 5 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 8 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 9) * 0 + 100\nor (upsBatteryStatus{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} >= 3) * 0 + 102\nor (upsEstimatedChargeRemaining{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} < 20) * 0 + 102\nor (upsEstimatedChargeRemaining{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} < 50) * 0 + 101\nor up{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} * 0\n),\n\"location\", \"—\", \"location\", \"^$\"),\n\"m\", \"Заряд цвет\", \"\", \"\")",
           "instant": true,
           "range": false
         },
@@ -1183,7 +1181,7 @@
             "uid": "prometheus"
           },
           "refId": "G",
-          "expr": "label_replace(\nlabel_replace(\nmax by (instance, location) (\n(upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 2 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 4 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 5 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 8 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} == 9) * 0 + 100\nor (upsEstimatedMinutesRemaining{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} < 10) * 0 + 102\nor (upsEstimatedMinutesRemaining{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} < 20) * 0 + 101\nor up{job=\"snmp\", site=~\"$dc_site\", instance=~\"$instance\"} * 0\n),\n\"location\", \"—\", \"location\", \"^$\"),\n\"m\", \"Остаток цвет\", \"\", \"\")",
+          "expr": "label_replace(\nlabel_replace(\nmax by (instance, location) (\n(upsEstimatedMinutesRemaining{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 0 unless on (instance, location) (upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 5 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 8)) * 0 + 100\nor (upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 2 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 4 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 5 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 8 or upsOutputSource{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} == 9) * 0 + 100\nor (upsEstimatedMinutesRemaining{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} < 10) * 0 + 102\nor (upsEstimatedMinutesRemaining{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} < 20) * 0 + 101\nor up{job=\"snmp\", site=~\"$dc_site\", instance=\"$instance\"} * 0\n),\n\"location\", \"—\", \"location\", \"^$\"),\n\"m\", \"Остаток цвет\", \"\", \"\")",
           "instant": true,
           "range": false
         }

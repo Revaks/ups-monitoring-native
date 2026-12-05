@@ -20,8 +20,12 @@
   7. совмещённый «серверная + объекты» — счётчики в две строки (ЦОД и площадки),
      колонки плиток с вертикальным повтором и своими переменными (первая колонка
      — «впадина» для всего, что не забрали остальные) и один из двух матчеров
-     площадки в каждом селекторе. Эти правила покрыты тестами —
-     `tests/test_check_dashboard.py`.
+     площадки в каждом селекторе;
+  8. во всех дашбордах — панель с повтором фильтруется точным совпадением
+     (`instance="$переменная"`), цвет шага порога — строка, а остаток до
+     разряда исключает ноль минут на сети (карты Net Agent его не оценивают).
+
+Правила 6–8 покрыты тестами — `tests/test_check_dashboard.py`.
 
 Дополнительно, если рядом лежит `grafana-groups.py`, для каждого дашборда
 собираются копии группы (`make_group_dashboard`) в двух вариантах доступа —
@@ -129,6 +133,141 @@ def iter_strings(obj):
             yield from iter_strings(val)
     elif isinstance(obj, str):
         yield obj
+
+
+def iter_panels(panels):
+    """Панели на всех уровнях — в том числе вложенные в строки."""
+    for panel in panels:
+        yield panel
+        yield from iter_panels(panel.get("panels") or [])
+
+
+def _repeat_filter_errors(name: str, var: str, panels, errors: list) -> None:
+    for panel in panels:
+        title = panel.get("title") or panel.get("type") or "?"
+        broken = [text for text in (t.get("expr") or "" for t in panel.get("targets") or [])
+                  if f'=~"${var}"' in text or (
+                      text.count('job="snmp"') and f'="${var}"' not in text)]
+        if broken:
+            errors.append(
+                f"{name}: панель «{title}» с повтором по {var} фильтруется не точным "
+                f'совпадением — нужно =\"${var}\" '
+                f"({len(broken)} выраж., первое: {' '.join(broken[0].split())[:60]})")
+
+
+def check_repeats(name: str, dash: dict, errors: list) -> None:
+    """Панель с повтором фильтруется только точным совпадением с переменной.
+
+    В каждую копию панели (или повторяющейся строки) Grafana подставляет одно
+    значение переменной повтора. В селекторе `=~"…"` оно попадает в регулярное
+    выражение как есть, без экранирования: имя «Шкаф 2 (осн)» превращается в
+    шаблон «Шкаф 2 осн», не совпадает само с собой — и плитка остаётся без
+    данных («Field not found»). Точное совпадение (`=`) спецсимволов не боится.
+    """
+    for panel in iter_panels(dash.get("panels") or []):
+        var = panel.get("repeat")
+        if not var:
+            continue
+        _repeat_filter_errors(name, var, [panel], errors)
+        if panel.get("type") == "row":
+            _repeat_filter_errors(name, var, panel.get("panels") or [], errors)
+
+
+# Переменная повтора спрашивает Prometheus «кто опрашивается сейчас».
+# `label_values` смотрит на весь период экрана: ИБП, убранный из targets или
+# переименованный, ещё до 6 часов остаётся в списке — и его плитка стоит
+# «Field not found» (данных-то уже нет). `query_result` берёт текущие серии.
+REPEAT_QUERY_PREFIX = "query_result("
+
+
+def check_repeat_variables(name: str, dash: dict, errors: list) -> None:
+    """Переменные повтора перечисляют только текущие ИБП, без «призраков»."""
+    variables = {v.get("name"): v for v in (dash.get("templating") or {}).get("list") or []}
+    for panel in iter_panels(dash.get("panels") or []):
+        var = panel.get("repeat")
+        variable = variables.get(var) if var else None
+        if variable is None:
+            continue  # отсутствие переменной отмечают другие проверки
+        query = variable.get("query") or ""
+        if not query.startswith(REPEAT_QUERY_PREFIX):
+            errors.append(
+                f"{name}: переменная {var} перечисляет ИБП за весь период экрана — "
+                f"убранный или переименованный ИБП до 6 часов стоит плиткой "
+                f"«Field not found»; нужен запрос вида query_result(up{{…}}): "
+                f"{' '.join(query.split())[:70]}")
+
+
+def _array_threshold_colors(node):
+    """Цвета шагов порогов, записанные не строкой, — на любой глубине."""
+    if isinstance(node, dict):
+        if "mode" in node and isinstance(node.get("steps"), list):
+            for step in node["steps"]:
+                if isinstance(step, dict) and not isinstance(step.get("color"), str):
+                    yield step.get("color")
+        for value in node.values():
+            yield from _array_threshold_colors(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _array_threshold_colors(value)
+
+
+def check_threshold_colors(name: str, dash: dict, errors: list) -> None:
+    """Цвет шага порога — строка: Grafana 11 падает на массиве в этом поле."""
+    for panel in iter_panels(dash.get("panels") or []):
+        bad = next(_array_threshold_colors([panel.get("fieldConfig"), panel.get("options")]), None)
+        if bad is not None:
+            # у счётчиков без заголовка имя подсказывает легенда строк («{{zone}} · в сети»)
+            legend = next((t.get("legendFormat") for t in panel.get("targets") or [] if t.get("legendFormat")), None)
+            title = panel.get("title") or legend or panel.get("type") or "?"
+            errors.append(
+                f"{name}: панель «{title}»: цвет порога записан как {bad!r}, "
+                f"а нужна строка — Grafana роняет такую панель "
+                f"(TypeError: …toLowerCase is not a function)")
+
+
+# Остаток до разряда. Карты типа Net Agent оценивают остаток только на батарее,
+# а на сети отдают 0 минут. Ноль на сети — не «осталось 0 минут», а «не
+# измеряется»: без исключения плитка краснеет на исправном ИБП, а «Мин.
+# остаток» показывает 0. На батарее ноль остаётся нулём — это уже авария.
+RUNTIME_METRIC = "upsEstimatedMinutesRemaining"
+# Селектор без сравнения рядом: именно такое вхождение и задаёт показанное число.
+RUNTIME_SELECTOR_RE = re.compile(
+    rf"{RUNTIME_METRIC}\{{[^}}]*\}}(?!\s*(?:<|>|==|!=|<=|>=))")
+RUNTIME_EXCLUSION_RE = re.compile(
+    r"unless on \(instance(?:, location)?\) \(" + RUNTIME_METRIC + r"\{")
+RUNTIME_COLOR_RE = re.compile(
+    rf"{RUNTIME_METRIC}\{{[^}}]*\}} == 0 unless on \(instance(?:, location)?\) \(upsOutputSource\{{")
+# Запросы плитки опознаются по метке кадра — legendFormat у них нет.
+RUNTIME_TILE_FRAME = '"m", "'
+
+
+def _tile_frame(expr: str):
+    """Имя кадра запроса плитки («Остаток», «Остаток цвет»…) или None."""
+    start = expr.find(RUNTIME_TILE_FRAME)
+    if start < 0:
+        return None
+    return expr[start + len(RUNTIME_TILE_FRAME):].split('"', 1)[0]
+
+
+def check_runtime(name: str, dash: dict, errors: list) -> None:
+    """Остаток до разряда не считает ноль минут на сети ни числом, ни цветом."""
+    for panel in iter_panels(dash.get("panels") or []):
+        for target in panel.get("targets") or []:
+            expr = target.get("expr") or ""
+            frame = _tile_frame(expr)
+            title = panel.get("title") or panel.get("type") or "?"
+            where = f"{name}: панель «{title}»" + (f", запрос «{frame}»" if frame else "")
+            shown = " ".join(expr.split())[:60]
+            if RUNTIME_SELECTOR_RE.search(expr) and not RUNTIME_EXCLUSION_RE.search(expr):
+                errors.append(
+                    f"{where}: остаток до разряда не исключает ноль на сети — карта "
+                    f"Net Agent на сети отдаёт 0 минут, и плитка покажет красный ноль "
+                    f"на исправном ИБП: {shown}")
+            if frame == "Остаток цвет" and not RUNTIME_COLOR_RE.search(expr):
+                errors.append(
+                    f"{where}: ноль минут на сети красит плитку — карта Net Agent на "
+                    f"сети отдаёт 0 минут; нужен отдельный шаг для «ноль не на батарее»: "
+                    f"{shown}")
 
 
 def count_marker(dash: dict, needle: str) -> int:
@@ -320,12 +459,12 @@ def check_combined(name: str, dash: dict, errors: list) -> None:
                 f"«один ИБП = одна плитка»; колонка с горизонтальным повтором "
                 f"займёт всю ширину, и остальные уедут вниз")
         else:
+            # точное совпадение с переменной повтора проверяет check_repeats
             for text in (t.get("expr") or "" for t in tiles[0].get("targets") or []):
                 selectors = text.count('job="snmp"')
-                if selectors and (selectors != text.count(zone) or f'instance=~"${var}"' not in text):
+                if selectors and selectors != text.count(zone):
                     errors.append(
-                        f"{name}: колонка {var} не отнесена к своей зоне "
-                        f'({zone} и instance=~"${var}"): {text[:70]}')
+                        f"{name}: колонка {var} не отнесена к своей зоне ({zone}): {text[:70]}")
 
         variable = next((v for v in variables if v.get("name") == var), None)
         if variable is None:
@@ -338,10 +477,11 @@ def check_combined(name: str, dash: dict, errors: list) -> None:
         query = variable.get("query") or ""
         if zone not in query:
             errors.append(f"{name}: переменная {var} выбирает ИБП вне своей зоны ({zone}): {query[:70]}")
-        if var == DC_COLUMNS[0] and "location!~" not in query:
-            errors.append(
-                f"{name}: первая колонка {var} — «впадина»: в её запросе нужен "
-                f'матчер location!~"…", иначе ИБП мимо остальных колонок пропадёт с экрана')
+        if var == DC_COLUMNS[0]:
+            if "location!~" not in query:
+                errors.append(
+                    f"{name}: первая колонка {var} — «впадина»: в её запросе нужен "
+                    f'матчер location!~"…", иначе ИБП мимо остальных колонок пропадёт с экрана')
 
     for word in COUNTER_WORDS:
         counters = [p for p in panels if p.get("type") == "stat" and any(
@@ -558,6 +698,10 @@ def main() -> int:
         check_monitor(name, dash, errors)
         check_dc_dashboard(name, dash, errors)
         check_combined(name, dash, errors)
+        check_repeats(name, dash, errors)
+        check_repeat_variables(name, dash, errors)
+        check_threshold_colors(name, dash, errors)
+        check_runtime(name, dash, errors)
 
     for name, dash in dashes.items():
         links_total += check_links(name, dash, set(uids), errors)

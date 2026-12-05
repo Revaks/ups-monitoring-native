@@ -44,8 +44,8 @@
           "type": "prometheus",
           "uid": "prometheus"
         },
-        "query": "label_values(up{job=\"snmp\"}, site)",
-        "definition": "label_values(up{job=\"snmp\"}, site)",
+        "query": "query_result(max by (site) (up{job=\"snmp\", site!=\"\"}))",
+        "definition": "query_result(max by (site) (up{job=\"snmp\", site!=\"\"}))",
         "refresh": 2,
         "sort": 1,
         "multi": true,
@@ -61,7 +61,8 @@
           ]
         },
         "description": "Территория. «All» — все площадки, доступные этой учётной записи. ИБП без метки site в targets.yml видны только при «All».",
-        "hide": 0
+        "hide": 0,
+        "regex": "/site=\"([^\"]*)\"/"
       },
       {
         "name": "instance",
@@ -71,8 +72,8 @@
           "type": "prometheus",
           "uid": "prometheus"
         },
-        "query": "label_values(up{job=\"snmp\", site=~\"$site\"}, instance)",
-        "definition": "label_values(up{job=\"snmp\", site=~\"$site\"}, instance)",
+        "query": "query_result(up{job=\"snmp\", site=~\"$site\"})",
+        "definition": "query_result(up{job=\"snmp\", site=~\"$site\"})",
         "refresh": 2,
         "sort": 1,
         "multi": true,
@@ -88,7 +89,8 @@
           ]
         },
         "description": "Какие вкладки-ИБП показывать. «All» — вкладка на каждый ИБП. Имя вкладки = instance: ups_name из targets.yml, иначе IP.",
-        "hide": 0
+        "hide": 0,
+        "regex": "/instance=\"([^\"]*)\"/"
       }
     ]
   },
@@ -521,7 +523,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "bottomk(1, max by (instance) (upsEstimatedMinutesRemaining{job=\"snmp\", site=~\"$site\"}))",
+          "expr": "bottomk(1, max by (instance)(upsEstimatedMinutesRemaining{job=\"snmp\", site=~\"$site\"} unless on (instance) (upsEstimatedMinutesRemaining{job=\"snmp\", site=~\"$site\"} == 0 unless on (instance) (upsOutputSource{job=\"snmp\", site=~\"$site\"} == 5 or upsOutputSource{job=\"snmp\", site=~\"$site\"} == 8))))",
           "instant": true,
           "range": false
         }
