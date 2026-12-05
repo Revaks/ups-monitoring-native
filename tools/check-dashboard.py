@@ -17,9 +17,11 @@
      «Последний опрос ИБП», «Парк» и ссылка обратно на обзор;
   6. серверная — плитка на каждый ИБП и ограничение по площадке в каждом
      селекторе: пропуск = на настенный экран серверной попадут ИБП зданий;
-  7. совмещённый «серверная + объекты» — счётчики «В сети / Нет на связи /
-     От батареи», две плитки-повтора (серверная и остальные объекты) и один
-     из двух матчеров площадки в каждом селекторе.
+  7. совмещённый «серверная + объекты» — счётчики в две строки (ЦОД и площадки),
+     колонки плиток с вертикальным повтором и своими переменными (первая колонка
+     — «впадина» для всего, что не забрали остальные) и один из двух матчеров
+     площадки в каждом селекторе. Эти правила покрыты тестами —
+     `tests/test_check_dashboard.py`.
 
 Дополнительно, если рядом лежит `grafana-groups.py`, для каждого дашборда
 собираются копии группы (`make_group_dashboard`) в двух вариантах доступа —
@@ -275,18 +277,32 @@ def check_group_copies(module, dashes: dict, errors: list) -> int:
     return checked
 
 
-# Совмещённый экран «серверная + объекты»: слева плитки ИБП площадки dc_site,
-# справа — все остальные. Дисциплина та же, что у серверной, но матчеров два:
-# каждый селектор обязан быть отнесён либо к серверной (site=~"$dc_site"),
-# либо к остальным объектам (site!~"$dc_site") — селектор без матчера не
-# отнесён никуда, и фильтр группы в него не доедет.
+# Совмещённый экран «серверная + объекты»: слева колонки плиток ИБП площадки
+# dc_site, справа — колонка всех остальных. Панель с горизонтальным повтором
+# всегда занимает всю ширину сетки (в v1.10.0 из-за этого правая колонка
+# уезжала вниз), поэтому каждая колонка — отдельная панель canvas с
+# вертикальным повтором и своей переменной. Отсюда два правила:
+#   * колонка повторяется по вертикали и фильтруется своей переменной — иначе
+#     она покажет весь ЦОД или вытеснит соседние колонки;
+#   * первая колонка — «впадина» для всего, что не забрали остальные: ИБП с
+#     неподходящим рядом иначе не попадёт ни в одну колонку и пропадёт с экрана.
+# Дисциплина зоны та же, что у серверной, но матчеров два: каждый селектор
+# обязан быть отнесён либо к серверной (site=~"$dc_site"), либо к остальным
+# объектам (site!~"$dc_site") — селектор без матчера не отнесён никуда, и
+# фильтр группы в него не доедет.
 COMBINED_UID = "ups-combined"
 COMBINED_IN = 'site=~"$dc_site"'
 COMBINED_OUT = 'site!~"$dc_site"'
+DC_COLUMNS = ("dc_col1", "dc_col2", "dc_col3")
+SITES_COLUMN = "instance_rest"
+# У счётчиков нет заголовка (вторую строку занял бы он): строки различает
+# легенда «{{zone}} · <слово>», по ней счётчик и опознаётся.
+COUNTER_WORDS = ("в сети", "нет связи", "от батареи")
+COUNTER_ROW_LEGEND = "{{zone}} · "
 
 
 def check_combined(name: str, dash: dict, errors: list) -> None:
-    """Совмещённый: счётчики, две плитки-повтора и матчеры в каждом селекторе."""
+    """Совмещённый: счётчики в две строки, вертикальные колонки, матчеры в селекторах."""
     if dash.get("uid") != COMBINED_UID:
         return
 
@@ -295,16 +311,54 @@ def check_combined(name: str, dash: dict, errors: list) -> None:
     if not any(v.get("name") == DC_VAR and v.get("type") == "constant" for v in variables):
         errors.append(f"{name}: нет константы {DC_VAR} — неясно, какая площадка «серверная»")
 
-    for label, repeat in (("серверной", "instance_dc"), ("остальных объектов", "instance_rest")):
-        tiles = [p for p in panels if p.get("repeat") == repeat]
-        if len(tiles) != 1 or tiles[0].get("type") != "canvas" or not tiles[0].get("maxPerRow"):
+    for var in DC_COLUMNS + (SITES_COLUMN,):
+        zone = COMBINED_IN if var in DC_COLUMNS else COMBINED_OUT
+        tiles = [p for p in panels if p.get("repeat") == var]
+        if len(tiles) != 1 or tiles[0].get("type") != "canvas" or tiles[0].get("repeatDirection") != "v":
             errors.append(
-                f"{name}: нет плитки {label} (canvas, repeat: {repeat}, maxPerRow) — "
-                f"«один ИБП = одна плитка»")
+                f"{name}: нет колонки {var} (canvas, repeat: {var}, repeatDirection: v) — "
+                f"«один ИБП = одна плитка»; колонка с горизонтальным повтором "
+                f"займёт всю ширину, и остальные уедут вниз")
+        else:
+            for text in (t.get("expr") or "" for t in tiles[0].get("targets") or []):
+                selectors = text.count('job="snmp"')
+                if selectors and (selectors != text.count(zone) or f'instance=~"${var}"' not in text):
+                    errors.append(
+                        f"{name}: колонка {var} не отнесена к своей зоне "
+                        f'({zone} и instance=~"${var}"): {text[:70]}')
 
-    for title in ("В сети", "Нет на связи", "От батареи"):
-        if find_panel(panels, title) is None:
-            errors.append(f"{name}: нет счётчика «{title}»")
+        variable = next((v for v in variables if v.get("name") == var), None)
+        if variable is None:
+            errors.append(f"{name}: нет переменной {var} — колонка не знает, какие ИБП показывать")
+            continue
+        if variable.get("multi") is not True or variable.get("includeAll") is not True:
+            errors.append(
+                f"{name}: переменная {var} должна быть multi и includeAll — "
+                f"иначе повтор даст одну плитку вместо колонки")
+        query = variable.get("query") or ""
+        if zone not in query:
+            errors.append(f"{name}: переменная {var} выбирает ИБП вне своей зоны ({zone}): {query[:70]}")
+        if var == DC_COLUMNS[0] and "location!~" not in query:
+            errors.append(
+                f"{name}: первая колонка {var} — «впадина»: в её запросе нужен "
+                f'матчер location!~"…", иначе ИБП мимо остальных колонок пропадёт с экрана')
+
+    for word in COUNTER_WORDS:
+        counters = [p for p in panels if p.get("type") == "stat" and any(
+            (t.get("legendFormat") or "") == COUNTER_ROW_LEGEND + word for t in p.get("targets") or [])]
+        if len(counters) != 1:
+            errors.append(
+                f"{name}: нет счётчика «{word}» в две строки (stat, legendFormat "
+                f"«{COUNTER_ROW_LEGEND}{word}»)")
+            continue
+        expr = " ".join(t.get("expr") or "" for t in counters[0].get("targets") or [])
+        missing = [row for row, zone in (("ЦОД", COMBINED_IN), ("Площадки", COMBINED_OUT))
+                   if zone not in expr]
+        if missing:
+            errors.append(
+                f"{name}: счётчик «{word}» считает не обе строки: нет "
+                f"{', '.join(f'строки «{row}»' for row in missing)} — нужны селекторы "
+                f"серверной ({COMBINED_IN}) и площадок ({COMBINED_OUT})")
 
     for text in iter_strings(dash):
         selectors = text.count('job="snmp"')

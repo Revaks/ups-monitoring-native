@@ -40,6 +40,9 @@ jobs:
           print('grafana-groups.example.json OK')
           "
 
+      - name: Правила совмещённого дашборда (unittest)
+        run: python3 -m unittest discover -s tests -p 'test_*.py'
+
       - name: Ротация логов по размеру (run.sh --rotate-now)
         run: |
           set -euo pipefail
@@ -211,6 +214,9 @@ jobs:
           uniq = sorted({re.sub(r'\s+', ' ', e).replace('$ups', 'UPS-01')
                          .replace('$site', 'Площадка №1')
                          .replace('$dc_site', 'ЦОД')
+                         .replace('$dc_col1', '192.168.1.10')
+                         .replace('$dc_col2', '192.168.1.10')
+                         .replace('$dc_col3', '192.168.1.10')
                          .replace('$instance', '192.168.1.10')
                          .replace('$__range_s', '86400')
                          .replace('$__range', '24h') for e in exprs})
