@@ -212,8 +212,9 @@ def validate_config(cfg: dict) -> None:
             die(f"{where}: monitor должен быть true или false")
 
         home = g.get("home", "overview")
-        if home not in ("overview", "monitor", "combined", "summary"):
-            die(f"{where}: home должен быть 'overview', 'monitor', 'combined' или 'summary'")
+        if home not in ("overview", "monitor", "combined", "summary", "racks"):
+            die(f"{where}: home должен быть 'overview', 'monitor', 'combined', "
+                f"'summary' или 'racks'")
         if home == "monitor" and not monitor:
             die(f"{where}: home = 'monitor', но monitor выключен — "
                 f"в организации не будет монитор-дашборда")
@@ -269,16 +270,20 @@ def retarget_link_map(obj, mapping: dict, path: str = "$") -> int:
     Работает рекурсивно по всему JSON — панельные data links, ссылки
     дашборда, ссылки на панели.
     """
-    pairs = sorted(
-        ((str(old), str(new)) for old, new in mapping.items() if old and new and old != new),
-        key=lambda pair: len(pair[0]), reverse=True)
+    lookup = {str(old): str(new) for old, new in mapping.items()
+              if old and new and old != new}
+    if not lookup:
+        return 0
+    # Один проход по регулярному выражению: uid бывают вложенными
+    # (`ups-racks` — префикс `ups-racks-screen`), и последовательные replace
+    # портили уже переписанную ссылку. Совпадение — целым сегментом пути.
+    alternatives = "|".join(sorted((re.escape(uid) for uid in lookup), key=len, reverse=True))
+    pattern = re.compile(r"/d/(" + alternatives + r")(?=[/?#]|$)")
     changed = 0
     if isinstance(obj, dict):
         for key, val in obj.items():
             if isinstance(val, str):
-                new = val
-                for old_uid, new_uid in pairs:
-                    new = new.replace(f"/d/{old_uid}", f"/d/{new_uid}")
+                new = pattern.sub(lambda m: "/d/" + lookup[m.group(1)], val)
                 if new != val:
                     obj[key] = new
                     changed += 1
@@ -395,6 +400,19 @@ def filter_custom_variables(dash: dict, filters, instances) -> int:
     return dropped
 
 
+def set_constant(dash: dict, name: str, value: str) -> bool:
+    """Меняет значение скрытой константы дашборда (query и current)."""
+    for var in (dash.get("templating") or {}).get("list") or []:
+        if var.get("name") == name and var.get("type") == "constant":
+            var["query"] = value
+            current = var.get("current")
+            if isinstance(current, dict):
+                current["text"] = value
+                current["value"] = value
+            return True
+    return False
+
+
 def make_group_dashboard(base: dict, slug: str, title: str, regex=None,
                          *, sites=None, uid=None, uid_map=None) -> tuple:
     dash = json.loads(json.dumps(base))  # глубокая копия
@@ -422,6 +440,12 @@ def make_group_dashboard(base: dict, slug: str, title: str, regex=None,
         for label, rx in filters:
             n += inject_label_filter(dash, label, rx)
         dash["tags"] = sorted(set(dash.get("tags", []) + ["group", slug]))
+        # «Стойки ЦОД» и её экран: доступ ограничивает фильтр группы, поэтому
+        # константы площадок не должны сужать его ещё раз (иначе у группы с
+        # другими названиями сводка показывала бы «0 из 0»).
+        if base_uid in ("ups-racks", "ups-racks-screen"):
+            set_constant(dash, "racks_site", ".*")
+            set_constant(dash, "summary_site", ".*")
     return dash, n, links
 
 
@@ -542,6 +566,23 @@ def main() -> None:
         with open(all_path, encoding="utf-8") as fh:
             all_dash = json.load(fh)
 
+    # «Стойки ЦОД» и её экран — тоже каждой группе; на старых установках
+    # файлов может не быть, тогда просто не кладём их копии.
+    def load_optional(key: str, default: str, what: str):
+        path = cfg.get(key, default)
+        if not path.startswith("/"):
+            path = os.path.join(install_dir, path)
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as fh:
+                return json.load(fh)
+        log(f"! нет файла {path} — копия «{what}» группам не кладётся")
+        return None
+
+    racks_dash = load_optional("base_racks", "grafana/dashboards/ups-racks.json",
+                               "стойки ЦОД")
+    screen_dash = load_optional("base_screen", "grafana/dashboards/ups-racks-screen.json",
+                                "стойки ЦОД — экран")
+
     api = Api(grafana_url, admin_user, admin_pass, args.dry_run)
     me = api.call("GET", "/api/user")
     if not me:
@@ -606,6 +647,14 @@ def main() -> None:
             dashboards.append((
                 "monitor", monitor_dash,
                 g.get("monitor_title") or f"{g['title']} — монитор"))
+        if racks_dash is not None:
+            dashboards.append((
+                "racks", racks_dash,
+                g.get("racks_title") or f"{g['title']} — стойки ЦОД"))
+        if screen_dash is not None:
+            dashboards.append((
+                "screen", screen_dash,
+                g.get("screen_title") or f"{g['title']} — стойки ЦОД (экран)"))
         # Сводка в стиле серверной — всем группам, когда файл есть.
         if all_dash is not None and g.get("summary", True):
             dashboards.append((
@@ -743,6 +792,8 @@ def main() -> None:
                 uid = group_dashboard_uid(combined_dash["uid"], g["slug"])
             elif home == "summary" and all_dash:
                 uid = group_dashboard_uid(all_dash["uid"], g["slug"])
+            elif home == "racks" and racks_dash is not None:
+                uid = group_dashboard_uid(racks_dash["uid"], g["slug"])
             else:
                 uid = group_dashboard_uid(base_dash["uid"], g["slug"])
             if args.dry_run:

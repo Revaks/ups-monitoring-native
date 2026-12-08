@@ -44,7 +44,9 @@
 
 Дашборд группы — копия штатного `grafana/dashboards/ups-overview.json`, в которой
 во все запросы добавлен фильтр по меткам доступа. Рядом кладётся копия
-`ups-combined.json` («серверная + объекты») — она есть у каждой группы без
+`ups-combined.json` («серверная + объекты»), `ups-racks.json` («ИБП — стойки
+ЦОД») и `ups-racks-screen.json` (её экран для большого монитора) — они есть
+у каждой группы без
 условий. Если у группы включён `"monitor": true`, добавляется ещё и копия
 `ups-monitor.json` с тем же фильтром; ссылки между копиями ведут на копии своей
 организации, а не в Main Org. Для группы, которой назначены площадки, фильтр
@@ -186,7 +188,8 @@ nano /root/groups.json
 * `slug` — часть имени файлов и uid дашборда (`ups-<slug>`); должен быть уникальным;
 * `base_dashboard` / `base_combined` / `base_monitor` — откуда брать обзор,
   совмещённый «серверная + объекты» и монитор (`grafana/dashboards/ups-overview.json`,
-  `ups-combined.json` и `ups-monitor.json`); пути можно не указывать, если
+  `ups-combined.json`, `ups-monitor.json`, `ups-racks.json` и
+  `ups-racks-screen.json`); пути можно не указывать, если
   структура каталогов штатная. Совмещённый дашборд обязателен: он кладётся
   каждой группе (v1.10.0+), поэтому файл должен существовать;
 * `sites` — **список площадок, которые видит группа**. Названия — ровно те, что
@@ -268,6 +271,8 @@ grafana/provisioning/dashboards/groups.yml        # провайдер дашб�
 grafana/dashboards-groups/<slug>/ups-<slug>.json  # страница группы («ИБП — обзор»)
 grafana/dashboards-groups/<slug>/ups-combined-<slug>.json  # «серверная + объекты» — всем группам
 grafana/dashboards-groups/<slug>/ups-monitor-<slug>.json  # если monitor: true
+grafana/dashboards-groups/<slug>/ups-racks-<slug>.json      # «стойки ЦОД» — всем группам
+grafana/dashboards-groups/<slug>/ups-racks-screen-<slug>.json  # «стойки ЦОД — экран» — всем группам
 grafana/dashboards-groups/<slug>/ups-all-<slug>.json      # сводка, если есть ups-all.json
 ```
 

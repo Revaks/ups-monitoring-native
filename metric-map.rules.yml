@@ -1,0 +1,56 @@
+# Правила, приводящие метрики нестандартных ИБП к общим именам.
+#
+# Модуль upsmate в snmp.yml отдаёт состояние выхода в кодах производителя
+# (UPS-MIB-подобный upsBaseOutputStatus: 1 unknown, 2 onLine, 3 onBattery,
+# 4 onBoost, 5 sleeping, 6 onBypass, 7 rebooting, 8 standBy, 9 onBuck).
+# Дашборды и алерты сравнивают стандартный upsOutputSource (1 other, 2 none,
+# 3 normal, 4 bypass, 5 battery, 6 booster, 7 reducer, 8 lowBattery,
+# 9 onBypass), поэтому здесь коды переводятся один к одному:
+#
+#   onLine(2)    -> normal(3)     onBypass(6) -> bypass(4)
+#   onBattery(3) -> battery(5)    onBuck(9)   -> reducer(7)
+#   onBoost(4)   -> booster(6)    sleeping(5), standBy(8) -> none(2)
+#   unknown(1), rebooting(7) и всё остальное -> other(1)
+#
+# Для ИБП со стандартным модулем ups правило ничего не делает: метрики
+# upsmateOutputStatus у них нет, и upsOutputSource остаётся тем, что отдал
+# сам ИБП.
+groups:
+  - name: ups-vendor-map
+    # чаще, чем глобальный evaluation_interval (1m): переключение на батарею
+    # на таком ИБП должно появляться на экране так же быстро, как у остальных
+    interval: 30s
+    rules:
+      - record: upsOutputSource
+        # `(m == X) * 0 + Y`: сравнение оставляет серии только с нужным кодом,
+        # умножение на 0 затирает исходное значение, + Y подставляет стандартный
+        # код. Порядок ветвей важен: `or` отбрасывает правые серии, если метка
+        # уже есть слева, поэтому общая ветка (`>= 1`) идёт последней.
+        expr: |
+          (upsmateOutputStatus == 2) * 0 + 3
+          or (upsmateOutputStatus == 3) * 0 + 5
+          or (upsmateOutputStatus == 4) * 0 + 6
+          or (upsmateOutputStatus == 6) * 0 + 4
+          or (upsmateOutputStatus == 9) * 0 + 7
+          or (upsmateOutputStatus == 5) * 0 + 2
+          or (upsmateOutputStatus == 8) * 0 + 2
+          or (upsmateOutputStatus >= 1) * 0 + 1
+
+      # Список «требуют внимания» для настенного экрана: одна серия на ИБП,
+      # которым сейчас нужен человек. Значение — важность: 4 нет связи,
+      # 3 от батареи, 2 перегрузка, 1 низкий заряд. У здоровых ИБП серий нет,
+      # поэтому панель-список их не показывает. Дашборд спрашивает так:
+      #   label_values(ups_attention{job="snmp", site=~"$summary_site"}, instance)
+      - record: ups_attention
+        expr: |
+          (max by (instance, site, job) (up{job="snmp"} == 0)) * 0 + 4
+          or (max by (instance, site, job)
+              ((upsOutputSource{job="snmp"} == 5 or upsOutputSource{job="snmp"} == 8)
+               and on (instance) (up{job="snmp"} == 1))) * 0 + 3
+          or (max by (instance, site, job)
+              ((upsOutputPercentLoad{job="snmp"} >= 85)
+               and on (instance) (up{job="snmp"} == 1))) * 0 + 2
+          or (max by (instance, site, job)
+              (((upsBatteryStatus{job="snmp"} >= 3)
+                or (upsEstimatedChargeRemaining{job="snmp"} < 50))
+               and on (instance) (up{job="snmp"} == 1))) * 0 + 1

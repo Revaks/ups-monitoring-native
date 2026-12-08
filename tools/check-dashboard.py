@@ -54,7 +54,7 @@ GRID_MAX_WIDTH = 24                      # ширина сетки Grafana в к
 DEFAULT_DATASOURCES = ("prometheus",)    # uid источников, допустимых в дашбордах
 # Панели без запросов к источнику данных: список алертов читает правила самой
 # Grafana. У них нет datasource и targets — проверка источника к ним не относится.
-NO_QUERY_PANELS = ("row", "alertlist")
+NO_QUERY_PANELS = ("row", "alertlist", "text")
 LINK_RE = re.compile(r"/d/([A-Za-z0-9\-_]+)")
 
 
@@ -656,6 +656,212 @@ def check_monitor(name: str, dash: dict, errors: list) -> None:
         errors.append(f"{name}: нет ссылки обратно на «ИБП — обзор»")
 
 
+# --- «ИБП — стойки ЦОД» и «ИБП — стойки ЦОД — экран» -------------------------
+# Сетка стоек — фиксированные слоты (панель с repeat в Grafana 11 растягивается
+# на всю ширину ряда и сдвигает колонку справа). Экран дополнительно содержит
+# нижний список «требуют внимания»: вертикальный repeat по переменной attention,
+# значения которой даёт записанная метрика ups_attention.
+RACKS_UID = "ups-racks"
+SCREEN_UID = "ups-racks-screen"
+RACKS_SLOTS, RACKS_PER_ROW, RACKS_ROW_H = 16, 4, 6
+SCREEN_SLOTS, SCREEN_PER_ROW, SCREEN_ROW_H, SCREEN_TOP_H = 11, 4, 6, 4
+RACKS_TOP = {"От батареи", "Нет связи", "Байпас", "От сети", "Последний опрос ИБП"}
+RACKS_RIGHT = {"От сети", "От батареи", "Не на связи", "Последний опрос ИБП"}
+SCREEN_TOP = {"От сети", "От батареи", "Нет связи", "Байпас"}
+# в правой колонке экрана три цветных счётчика: «последний опрос» переехал
+# в свободную 12-ю клетку сетки
+SCREEN_RIGHT = {"От сети", "От батареи", "Не на связи"}
+
+
+def canvas_labels(panel) -> list:
+    """Тексты статичных надписей canvas — так подписаны счётчики «N из M»."""
+    root = (panel.get("options") or {}).get("root") or {}
+    return [el.get("config", {}).get("text", {}).get("fixed")
+            for el in root.get("elements") or []
+            if el.get("type") == "text" and el.get("name") == "Подпись"]
+
+
+def check_selector_sites(name: str, where: str, panel: dict, site_var: str,
+                         errors: list) -> None:
+    """Каждый селектор панели несёт матчер своей площадки."""
+    matcher = f'site=~"${site_var}"'
+    for target in panel.get("targets") or []:
+        text = target.get("expr") or ""
+        if text.count('job="snmp"') != text.count(matcher):
+            errors.append(f"{name}: {where}: селектор без {matcher}: {text[:70]}")
+
+
+def _check_slots_grid(name: str, panels: list, slots_count: int, per_row: int,
+                      row_h: int, top_h: int, errors: list) -> list:
+    slots = sorted((p for p in panels if 1101 <= (p.get("id") or 0) <= 1100 + slots_count),
+                   key=lambda p: p["id"])
+    if len(slots) != slots_count:
+        errors.append(f"{name}: слотов стоек {len(slots)}, ожидается {slots_count}")
+    for k, panel in enumerate(slots, start=1):
+        row, col = divmod(k - 1, per_row)
+        expect = {"h": row_h, "w": 5, "x": 5 * col, "y": top_h + row_h * row}
+        if panel.get("type") != "canvas" or panel.get("gridPos") != expect:
+            errors.append(f"{name}: слот {k} должен быть canvas с gridPos {expect}, "
+                          f"сейчас {panel.get('type')} {panel.get('gridPos')}")
+        # ^…$ — точное совпадение («№1.1» не захватывает «№1.10»); location!=""
+        # — пустая константа (свободный слот) не подхватывает ИБП без location
+        matcher = f'location!="", location=~"^$slot_{k:02d}$"'
+        for target in panel.get("targets") or []:
+            text = target.get("expr") or ""
+            if text.count('job="snmp"') != text.count(matcher):
+                errors.append(f"{name}: слот {k}: селектор без {matcher}: {text[:70]}")
+    if slots:
+        fields = {el.get("name"): (el.get("config") or {}).get("text", {}).get("field")
+                  for el in (slots[0].get("options") or {}).get("root", {}).get("elements") or []
+                  if el.get("type") == "metric-value"}
+        if fields.get("Имя") != "location" or "Ряд" in fields:
+            errors.append(
+                f"{name}: на плитке крупное имя должно быть только русское (location), "
+                f"без технического имени; сейчас {fields}")
+        if fields.get("Нагрузка") != "Нагрузка" or "Остаток" in fields:
+            errors.append(f"{name}: на плитке должна быть нагрузка %, а не остаток "
+                          f"до разряда; сейчас {fields}")
+        if fields.get("Температура") != "Температура":
+            errors.append(f"{name}: на плитке нет температуры батареи "
+                          f"(элемент «Температура») — она показывается над нагрузкой")
+    return slots
+
+
+def _check_rack_matchers(name: str, panels: list, errors: list) -> None:
+    for p in panels:
+        if p.get("type") != "canvas":
+            continue
+        x = (p.get("gridPos") or {}).get("x")
+        site_var = "summary_site" if x == 20 or p.get("repeat") == "attention" else "racks_site"
+        where = "сводка по площадке" if x == 20 else f"панель {p.get('id')}"
+        check_selector_sites(name, where, p, site_var, errors)
+
+
+def check_racks(name: str, dash: dict, errors: list) -> None:
+    if dash.get("uid") != RACKS_UID:
+        return
+
+    panels = dash.get("panels") or []
+    variables = {v.get("name"): v for v in (dash.get("templating") or {}).get("list") or []}
+
+    for var in ["racks_site", "summary_site"] + \
+               ["slot_%02d" % k for k in range(1, RACKS_SLOTS + 1)]:
+        if (variables.get(var) or {}).get("type") != "constant":
+            errors.append(f"{name}: нет константы {var} — без неё неясно, что показывать")
+
+    repeated = [p.get("id") for p in panels if p.get("repeat")]
+    if repeated:
+        errors.append(
+            f"{name}: панели с repeat {repeated} — повторяющаяся панель разворачивается "
+            f"на всю ширину и сдвигает колонку «Сводная по площадке» вниз; стойки "
+            f"должны быть отдельными панелями-слотами")
+
+    slots = _check_slots_grid(name, panels, RACKS_SLOTS, RACKS_PER_ROW, RACKS_ROW_H, 3, errors)
+
+    canvases = [p for p in panels if p.get("type") == "canvas" and p not in slots]
+    top = {label for p in canvases if p["gridPos"]["y"] == 0 for label in canvas_labels(p)}
+    right = {label for p in canvases if p["gridPos"]["x"] == 20 for label in canvas_labels(p)}
+    if top != RACKS_TOP:
+        errors.append(f"{name}: счётчики сверху {sorted(top)} вместо {sorted(RACKS_TOP)}")
+    if right != RACKS_RIGHT:
+        errors.append(f"{name}: колонка «Сводная по площадке» {sorted(right)} "
+                      f"вместо {sorted(RACKS_RIGHT)}")
+
+    _check_rack_matchers(name, panels, errors)
+
+    header = [p for p in panels if p.get("type") == "text"]
+    if len(header) != 1 or header[0].get("gridPos", {}).get("x") != 20:
+        errors.append(f"{name}: нет заголовка «Сводная по площадке» в правой колонке (x=20)")
+
+
+def check_screen(name: str, dash: dict, errors: list) -> None:
+    if dash.get("uid") != SCREEN_UID:
+        return
+
+    panels = dash.get("panels") or []
+    variables = {v.get("name"): v for v in (dash.get("templating") or {}).get("list") or []}
+
+    for var in ["racks_site", "summary_site"] + \
+               ["slot_%02d" % k for k in range(1, SCREEN_SLOTS + 1)]:
+        if (variables.get(var) or {}).get("type") != "constant":
+            errors.append(f"{name}: нет константы {var} — без неё неясно, что показывать")
+
+    attention = variables.get("attention") or {}
+    if attention.get("type") != "query":
+        errors.append(f"{name}: нет переменной attention — нижний список не наполнится")
+    else:
+        query = str(attention.get("query") or "")
+        for part in ("query_result(", "ups_attention", 'job="snmp"', 'site=~"$summary_site"'):
+            if part not in query:
+                errors.append(f"{name}: запрос переменной attention без {part}: {query[:80]}")
+        if not attention.get("regex"):
+            errors.append(f"{name}: у переменной attention нет regex для разбора instance")
+
+    slots = _check_slots_grid(name, panels, SCREEN_SLOTS, SCREEN_PER_ROW, SCREEN_ROW_H,
+                              SCREEN_TOP_H, errors)
+
+    for panel in slots:
+        if panel.get("repeat"):
+            errors.append(f"{name}: слот с repeat — панель развернётся на всю ширину")
+
+    canvases = [p for p in panels if p.get("type") == "canvas" and p not in slots]
+    top = {label for p in canvases if p["gridPos"]["y"] == 0 for label in canvas_labels(p)}
+    right = {label for p in canvases if p["gridPos"]["x"] == 20 for label in canvas_labels(p)}
+    if top != SCREEN_TOP:
+        errors.append(f"{name}: счётчики сверху {sorted(top)} вместо {sorted(SCREEN_TOP)}")
+    if right != SCREEN_RIGHT:
+        errors.append(f"{name}: колонка «Сводная по площадке» {sorted(right)} "
+                      f"вместо {sorted(SCREEN_RIGHT)}")
+
+    # «Последний опрос ИБП» — в свободной 12-й клетке сетки
+    poll = [p for p in canvases
+            if p.get("gridPos") == {"h": SCREEN_ROW_H, "w": 5, "x": 15,
+                                    "y": SCREEN_TOP_H + 2 * SCREEN_ROW_H}]
+    if len(poll) != 1 or canvas_labels(poll[0]) != ["Последний опрос ИБП"]:
+        errors.append(f"{name}: в 12-й клетке сетки (x=15, y=16) должна быть плитка "
+                      f"«Последний опрос ИБП» — она занимает свободное место после стоек")
+
+    attention_panels = [p for p in panels if p.get("repeat") == "attention"]
+    if len(attention_panels) != 1:
+        errors.append(f"{name}: нижний список — ровно одна панель с repeat: attention "
+                      f"(сейчас {len(attention_panels)})")
+    for panel in attention_panels:
+        grid = panel.get("gridPos") or {}
+        if panel.get("repeatDirection") != "v":
+            errors.append(f"{name}: нижний список должен повторяться вертикально "
+                          f"(repeatDirection: v) — иначе он развернётся на всю ширину")
+        if grid.get("x") != 0 or grid.get("w") != 24:
+            errors.append(f"{name}: нижний список должен занимать всю ширину "
+                          f"(24 колонки), сейчас x={grid.get('x')} w={grid.get('w')}")
+        for target in panel.get("targets") or []:
+            text = target.get("expr") or ""
+            if text.count('job="snmp"') != text.count('instance="$attention"'):
+                errors.append(f"{name}: нижний список: плитка должна фильтроваться "
+                              f'точным совпадением instance="$attention": {text[:70]}')
+
+    _check_rack_matchers(name, panels, errors)
+
+
+def check_slot_names(dashes: dict, errors: list) -> None:
+    """Слоты стоек на двух дашбордах — одни и те же названия."""
+    racks = next((d for d in dashes.values() if d.get("uid") == RACKS_UID), None)
+    screen = next((d for d in dashes.values() if d.get("uid") == SCREEN_UID), None)
+    if not racks or not screen:
+        return
+
+    def slots(dash, count):
+        variables = {v.get("name"): v for v in (dash.get("templating") or {}).get("list") or []}
+        return [str((variables.get("slot_%02d" % k) or {}).get("query") or "")
+                for k in range(1, count + 1)]
+
+    left = slots(racks, SCREEN_SLOTS)
+    for k, (a, b) in enumerate(zip(left, slots(screen, SCREEN_SLOTS)), start=1):
+        if a != b:
+            errors.append(
+                f"ups-racks-screen.json: слот slot_{k:02d} «{b}», а в ups-racks.json «{a}» — "
+                f"стойка попадёт на один экран и пропадёт с другого")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Семантические проверки дашбордов Grafana")
     ap.add_argument("--dir", default=str(REPO / "grafana" / "dashboards"),
@@ -699,6 +905,8 @@ def main() -> int:
         check_monitor(name, dash, errors)
         check_dc_dashboard(name, dash, errors)
         check_combined(name, dash, errors)
+        check_racks(name, dash, errors)
+        check_screen(name, dash, errors)
         check_repeats(name, dash, errors)
         check_repeat_variables(name, dash, errors)
         check_threshold_colors(name, dash, errors)
@@ -706,6 +914,8 @@ def main() -> int:
 
     for name, dash in dashes.items():
         links_total += check_links(name, dash, set(uids), errors)
+
+    check_slot_names(dashes, errors)
 
     groups_checked = 0
     if not args.no_groups:

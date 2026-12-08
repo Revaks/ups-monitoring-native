@@ -1,0 +1,114 @@
+# Тест перевода кодов Upsmate в стандартный upsOutputSource.
+# Запуск: promtool test rules tests/metric-map.rules.test.yml
+#
+# Каждая серия — один снимок состояния карты (upsBaseOutputStatus) в подряд
+# идущие моменты: правило должно выдать коды UPS-MIB для того же момента.
+rule_files:
+  - ../metric-map.rules.yml
+evaluation_interval: 30s
+tests:
+  - interval: 30s
+    input_series:
+      # 2 onLine, 3 onBattery, 4 onBoost, 6 onBypass, 9 onBuck
+      - series: 'upsmateOutputStatus{instance="ups-rack-2-6", job="snmp", site="ЦОД", ups_name="ups-rack-2-6"}'
+        values: '2 3 4 6 9'
+    promql_expr_test:
+      - expr: upsOutputSource
+        eval_time: 0m
+        exp_samples:
+          - labels: 'upsOutputSource{instance="ups-rack-2-6", job="snmp", site="ЦОД", ups_name="ups-rack-2-6"}'
+            value: 3
+      - expr: upsOutputSource
+        eval_time: 30s
+        exp_samples:
+          - labels: 'upsOutputSource{instance="ups-rack-2-6", job="snmp", site="ЦОД", ups_name="ups-rack-2-6"}'
+            value: 5
+      - expr: upsOutputSource
+        eval_time: 1m
+        exp_samples:
+          - labels: 'upsOutputSource{instance="ups-rack-2-6", job="snmp", site="ЦОД", ups_name="ups-rack-2-6"}'
+            value: 6
+      - expr: upsOutputSource
+        eval_time: 1m30s
+        exp_samples:
+          - labels: 'upsOutputSource{instance="ups-rack-2-6", job="snmp", site="ЦОД", ups_name="ups-rack-2-6"}'
+            value: 4
+      - expr: upsOutputSource
+        eval_time: 2m
+        exp_samples:
+          - labels: 'upsOutputSource{instance="ups-rack-2-6", job="snmp", site="ЦОД", ups_name="ups-rack-2-6"}'
+            value: 7
+
+  - interval: 30s
+    input_series:
+      # 5 sleeping, 8 standBy -> «без питания» (2); 1 unknown, 7 rebooting -> «другой» (1)
+      - series: 'upsmateOutputStatus{instance="ups-rack-2-6", job="snmp", site="ЦОД", ups_name="ups-rack-2-6"}'
+        values: '5 8 1 7'
+    promql_expr_test:
+      - expr: upsOutputSource
+        eval_time: 0m
+        exp_samples:
+          - labels: 'upsOutputSource{instance="ups-rack-2-6", job="snmp", site="ЦОД", ups_name="ups-rack-2-6"}'
+            value: 2
+      - expr: upsOutputSource
+        eval_time: 30s
+        exp_samples:
+          - labels: 'upsOutputSource{instance="ups-rack-2-6", job="snmp", site="ЦОД", ups_name="ups-rack-2-6"}'
+            value: 2
+      - expr: upsOutputSource
+        eval_time: 1m
+        exp_samples:
+          - labels: 'upsOutputSource{instance="ups-rack-2-6", job="snmp", site="ЦОД", ups_name="ups-rack-2-6"}'
+            value: 1
+      - expr: upsOutputSource
+        eval_time: 1m30s
+        exp_samples:
+          - labels: 'upsOutputSource{instance="ups-rack-2-6", job="snmp", site="ЦОД", ups_name="ups-rack-2-6"}'
+            value: 1
+
+  # «Требуют внимания»: по серии на проблемный ИБП, значение — важность.
+  - interval: 1m
+    input_series:
+      - series: 'up{instance="A", site="Площадка", job="snmp"}'
+        values: '0'
+      - series: 'up{instance="B", site="Площадка", job="snmp"}'
+        values: '1'
+      - series: 'upsOutputSource{instance="B", site="Площадка", job="snmp"}'
+        values: '5'
+      - series: 'up{instance="C", site="Площадка", job="snmp"}'
+        values: '1'
+      - series: 'upsOutputPercentLoad{instance="C", site="Площадка", job="snmp"}'
+        values: '90'
+      - series: 'up{instance="D", site="Площадка", job="snmp"}'
+        values: '1'
+      - series: 'upsBatteryStatus{instance="D", site="Площадка", job="snmp"}'
+        values: '3'
+      - series: 'up{instance="E", site="Площадка", job="snmp"}'
+        values: '1'
+      - series: 'upsEstimatedChargeRemaining{instance="E", site="Площадка", job="snmp"}'
+        values: '40'
+      # здоровый ИБП в список не попадает
+      - series: 'up{instance="F", site="Площадка", job="snmp"}'
+        values: '1'
+      - series: 'upsOutputSource{instance="F", site="Площадка", job="snmp"}'
+        values: '3'
+      - series: 'upsOutputPercentLoad{instance="F", site="Площадка", job="snmp"}'
+        values: '20'
+      - series: 'upsBatteryStatus{instance="F", site="Площадка", job="snmp"}'
+        values: '2'
+      - series: 'upsEstimatedChargeRemaining{instance="F", site="Площадка", job="snmp"}'
+        values: '100'
+    promql_expr_test:
+      - expr: ups_attention
+        eval_time: 0m
+        exp_samples:
+          - labels: 'ups_attention{instance="A", site="Площадка", job="snmp"}'
+            value: 4
+          - labels: 'ups_attention{instance="B", site="Площадка", job="snmp"}'
+            value: 3
+          - labels: 'ups_attention{instance="C", site="Площадка", job="snmp"}'
+            value: 2
+          - labels: 'ups_attention{instance="D", site="Площадка", job="snmp"}'
+            value: 1
+          - labels: 'ups_attention{instance="E", site="Площадка", job="snmp"}'
+            value: 1

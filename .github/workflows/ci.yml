@@ -144,6 +144,7 @@ jobs:
             prometheus.yml \
             targets.yml \
             snmp.yml \
+            metric-map.rules.yml \
             grafana/provisioning/datasources/datasource.yml \
             grafana/provisioning/dashboards/dashboards.yml
           echo "YAML OK"
@@ -217,9 +218,15 @@ jobs:
                          .replace('$dc_col1', '192.168.1.10')
                          .replace('$dc_col2', '192.168.1.10')
                          .replace('$dc_col3', '192.168.1.10')
+                         .replace('$racks_site', 'ЦОД')
+                         .replace('$summary_site', 'Площадка №1')
+                         .replace('$attention', '192.168.1.10')
                          .replace('$instance', '192.168.1.10')
                          .replace('$__range_s', '86400')
                          .replace('$__range', '24h') for e in exprs})
+          # слоты стоек: вместо $slot_NN — название стойки (точку задаём
+          # классом [.], чтобы не зависеть от экранирования)
+          uniq = sorted({re.sub(r'\$slot_\d\d', 'Стойка 1[.]1', e) for e in uniq})
           lines = ['groups:', '  - name: dashboard', '    rules:']
           for i, expr in enumerate(uniq):
               lines += [f'      - record: check_{i:03d}', f"        expr: '{expr}'"]
@@ -228,6 +235,9 @@ jobs:
           print(f'выражений в дашбордах и копиях групп: {len(uniq)}')
           PY
           /tmp/prometheus-"$PROM_VER".linux-amd64/promtool check rules /tmp/dashboard-rules.yml
+          # правила приведения метрик нестандартных ИБП (upsmate/ups_attention)
+          /tmp/prometheus-"$PROM_VER".linux-amd64/promtool check rules metric-map.rules.yml
+          /tmp/prometheus-"$PROM_VER".linux-amd64/promtool test rules tests/metric-map.rules.test.yml
 
       - name: Загрузка snmp.yml экспортёром
         run: |
