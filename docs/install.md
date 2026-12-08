@@ -200,6 +200,27 @@ Grafana — по умолчанию `data/`, вынесенный `DATA_DIR` у�
 `run.sh` на сервере (например, добавляли `--web.listen-address`), перенесите
 правку в репозиторий — иначе она потеряется при обновлении.
 
+### Обновление без офлайн-пакета (только текстовые файлы)
+
+Если бинарники и база уже на сервере, полный пакет (259 МБ) переносить не
+нужно: достаточно архива исходников. В нём — скрипты, конфиги, дашборды,
+правила и документация; `bin/`, `data/`, `.env` и списки ИБП не трогаются.
+
+```bash
+# на машине сборки
+git archive --prefix=ups-update/ HEAD | gzip > ups-monitoring-native-update.tar.gz
+
+# на сервере
+tar -xzf /tmp/ups-monitoring-native-update.tar.gz -C /tmp
+sudo bash /tmp/ups-update/tools/apply-update.sh --groups /root/groups.json
+```
+
+`apply-update.sh` копирует файлы поверх установки, перезапускает
+`ups-monitoring` (чтобы применились `snmp.yml` и `prometheus.yml`) и, если
+указан `--groups`, пересобирает копии дашбордов для групп. С `--no-restart` —
+только раскладывает файлы. Каталог установки задаётся `--dir`
+(по умолчанию `/opt/ups-monitoring-native`).
+
 ## Откат
 
 Та же команда с тегом нужной версии (список — в [CHANGELOG.md](../CHANGELOG.md),

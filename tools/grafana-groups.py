@@ -8,8 +8,10 @@
 #    2. раскладывает файлы провижининга: свой Prometheus-датасорс в каждой
 #       организации и свой провайдер дашбордов (папка = страница группы);
 #    3. генерирует дашборды группы из штатных ups-overview.json, ups-combined.json
-#       (совмещённый «серверная + объекты» — кладётся каждой группе) и (если у
-#       группы "monitor": true) ups-monitor.json, подставляя в запросы фильтр
+#       (совмещённый «серверная + объекты» — кладётся каждой группе),
+#       ups-racks.json («ИБП — стойки ЦОД») и ups-racks-screen.json (её вариант
+#       «экран» — тоже каждой группе), а также (если у группы "monitor": true)
+#       ups-monitor.json, подставляя в запросы фильтр
 #       доступа: список площадок (метка site) и/или ручной regex по метке
 #       location — у электриков видны только ИБП их территорий;
 #    4. создаёт локальные аккаунты с ролью Viewer в нужной организации;
@@ -30,6 +32,7 @@ import argparse
 import base64
 import json
 import os
+import re
 import secrets
 import string
 import subprocess
@@ -209,8 +212,8 @@ def validate_config(cfg: dict) -> None:
             die(f"{where}: monitor должен быть true или false")
 
         home = g.get("home", "overview")
-        if home not in ("overview", "monitor", "combined"):
-            die(f"{where}: home должен быть 'overview', 'monitor' или 'combined'")
+        if home not in ("overview", "monitor", "combined", "racks"):
+            die(f"{where}: home должен быть 'overview', 'monitor', 'combined' или 'racks'")
         if home == "monitor" and not monitor:
             die(f"{where}: home = 'monitor', но monitor выключен — "
                 f"в организации не будет монитор-дашборда")
@@ -261,21 +264,29 @@ def retarget_link_map(obj, mapping: dict, path: str = "$") -> int:
 
     В организации группы нет ни одного базового дашборда, поэтому копии
     должны ссылаться друг на друга: обзор -> монитор и монитор -> обзор.
-    Заменяем более длинные uid первыми, чтобы `ups-monitor` не испортил
-    уже переписанный `ups-monitor-<slug>`.
-    Работает рекурсивно по всему JSON — панельные data links, ссылки
-    дашборда, ссылки на панели.
+
+    Замена делается за ОДИН проход регулярным выражением, а не серией
+    `str.replace`: uid бывают вложенными (`ups-racks` — префикс
+    `ups-racks-screen`), и последовательные замены портили уже переписанную
+    ссылку (`/d/ups-racks-selfcheck-loc-screen-selfcheck-loc/`).
+    Совпадение должно быть целым сегментом пути: `/d/<uid>/`, `/d/<uid>?`
+    или конец строки — иначе `ups-racks` сработает внутри `ups-racks-screen`.
     """
-    pairs = sorted(
-        ((str(old), str(new)) for old, new in mapping.items() if old and new and old != new),
-        key=lambda pair: len(pair[0]), reverse=True)
+    lookup = {str(old): str(new) for old, new in mapping.items()
+              if old and new and old != new}
+    if not lookup:
+        return 0
+    alternatives = "|".join(sorted((re.escape(uid) for uid in lookup), key=len, reverse=True))
+    pattern = re.compile(r"/d/(" + alternatives + r")(?=[/?#]|$)")
+
+    def replace(text: str) -> str:
+        return pattern.sub(lambda m: "/d/" + lookup[m.group(1)], text)
+
     changed = 0
     if isinstance(obj, dict):
         for key, val in obj.items():
             if isinstance(val, str):
-                new = val
-                for old_uid, new_uid in pairs:
-                    new = new.replace(f"/d/{old_uid}", f"/d/{new_uid}")
+                new = replace(val)
                 if new != val:
                     obj[key] = new
                     changed += 1
@@ -337,6 +348,19 @@ def group_dashboard_uid(base_uid: str, slug: str) -> str:
     return f"{base_uid}-{slug}"
 
 
+def set_constant(dash: dict, name: str, value: str) -> bool:
+    """Меняет значение скрытой константы дашборда (query и current)."""
+    for var in (dash.get("templating") or {}).get("list") or []:
+        if var.get("name") == name and var.get("type") == "constant":
+            var["query"] = value
+            current = var.get("current")
+            if isinstance(current, dict):
+                current["text"] = value
+                current["value"] = value
+            return True
+    return False
+
+
 def make_group_dashboard(base: dict, slug: str, title: str, regex=None,
                          *, sites=None, uid=None, uid_map=None) -> tuple:
     dash = json.loads(json.dumps(base))  # глубокая копия
@@ -364,6 +388,14 @@ def make_group_dashboard(base: dict, slug: str, title: str, regex=None,
         for label, rx in filters:
             n += inject_label_filter(dash, label, rx)
         dash["tags"] = sorted(set(dash.get("tags", []) + ["group", slug]))
+        # «ИБП — стойки ЦОД»: в копии доступ ограничивает сам фильтр группы,
+        # поэтому константы площадок не должны сужать его ещё раз. Иначе у
+        # группы с другими названиями площадок сводка показывала бы «0 из 0»,
+        # а стойки не находились бы по site (названия стоек в слотах — из
+        # location и остаются как есть).
+        if base_uid in ("ups-racks", "ups-racks-screen"):
+            set_constant(dash, "racks_site", ".*")
+            set_constant(dash, "summary_site", ".*")
     return dash, n, links
 
 
@@ -474,6 +506,23 @@ def main() -> None:
     else:
         die(f"нет файла {combined_path} — совмещённый дашборд добавляется всем группам")
 
+    # «ИБП — стойки ЦОД» и её вариант «экран» — тоже каждой группе. Файлов
+    # может не быть (старая установка до v1.11.0): тогда просто не кладём.
+    def load_optional(key: str, default: str, what: str):
+        path = cfg.get(key, default)
+        if not path.startswith("/"):
+            path = os.path.join(install_dir, path)
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as fh:
+                return json.load(fh)
+        log(f"! нет файла {path} — копия «{what}» группам не кладётся")
+        return None
+
+    racks_dash = load_optional("base_racks", "grafana/dashboards/ups-racks.json",
+                               "стойки ЦОД")
+    screen_dash = load_optional("base_screen", "grafana/dashboards/ups-racks-screen.json",
+                                "стойки ЦОД — экран")
+
     api = Api(grafana_url, admin_user, admin_pass, args.dry_run)
     me = api.call("GET", "/api/user")
     if not me:
@@ -527,6 +576,14 @@ def main() -> None:
             ("combined", combined_dash,
              g.get("combined_title") or f"{g['title']} — серверная и объекты"),
         ]
+        if racks_dash:
+            dashboards.append((
+                "racks", racks_dash,
+                g.get("racks_title") or f"{g['title']} — стойки ЦОД"))
+        if screen_dash:
+            dashboards.append((
+                "screen", screen_dash,
+                g.get("screen_title") or f"{g['title']} — стойки ЦОД (экран)"))
         if g.get("monitor"):
             dashboards.append((
                 "monitor", monitor_dash,
@@ -653,11 +710,17 @@ def main() -> None:
         log(f"    sudo python3 {os.path.basename(__file__)} --config {args.config}")
     else:
         for g in cfg["groups"]:
-            if g.get("home", "overview") == "monitor" and monitor_dash:
+            home = g.get("home", "overview")
+            if home == "monitor" and monitor_dash:
                 uid = group_dashboard_uid(monitor_dash["uid"], g["slug"])
-            elif g.get("home") == "combined":
+            elif home == "combined":
                 uid = group_dashboard_uid(combined_dash["uid"], g["slug"])
+            elif home == "racks" and racks_dash:
+                uid = group_dashboard_uid(racks_dash["uid"], g["slug"])
             else:
+                if home == "racks":
+                    log(f"{g['org']}: home = racks, но дашборда стоек нет — "
+                        f"открываю обзор")
                 uid = group_dashboard_uid(base_dash["uid"], g["slug"])
             if args.dry_run:
                 log(f"{g['org']}: БУДЕТ home = {uid}")

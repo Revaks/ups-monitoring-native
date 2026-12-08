@@ -720,7 +720,8 @@ install_files() {
   step "Раскладываю файлы в $INSTALL_DIR"
   mkdir -p "$INSTALL_DIR/grafana"
 
-  for f in run.sh stop.sh status.sh prometheus.yml snmp.yml README.md ROADMAP.md CHANGELOG.md .env.example; do
+  for f in run.sh stop.sh status.sh prometheus.yml snmp.yml metric-map.rules.yml \
+           README.md ROADMAP.md CHANGELOG.md .env.example; do
     if [ -f "$STAGE_DIR/$f" ]; then cp -a "$STAGE_DIR/$f" "$INSTALL_DIR/$f"; fi
   done
   if [ -d "$STAGE_DIR/grafana" ]; then

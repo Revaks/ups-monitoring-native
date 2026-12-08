@@ -43,12 +43,17 @@
 не видно даже списка чужих папок.
 
 Дашборд группы — копия штатного `grafana/dashboards/ups-overview.json`, в которой
-во все запросы добавлен фильтр по меткам доступа. Рядом кладётся копия
-`ups-combined.json` («серверная + объекты») — она есть у каждой группы без
-условий. Если у группы включён `"monitor": true`, добавляется ещё и копия
-`ups-monitor.json` с тем же фильтром; ссылки между копиями ведут на копии своей
-организации, а не в Main Org. Для группы, которой назначены площадки, фильтр
-ставится по метке `site`:
+во все запросы добавлен фильтр по меткам доступа. Рядом кладутся ещё две копии,
+которые есть у каждой группы без условий: `ups-combined.json` («серверная +
+объекты»), `ups-racks.json` («ИБП — стойки ЦОД») и `ups-racks-screen.json`
+(её вариант «экран» с крупными счётчиками и нижним списком «требуют
+внимания»). В копиях стоек и экрана константы
+площадок (`racks_site`, `summary_site`) расширены до `.*` — доступ ограничивает
+сам фильтр группы, иначе у группы с другими названиями площадок сводка
+показывала бы «0 из 0». Если у группы включён `"monitor": true`, добавляется ещё
+и копия `ups-monitor.json` с тем же фильтром; ссылки между копиями ведут на
+копии своей организации, а не в Main Org. Для группы, которой назначены
+площадки, фильтр ставится по метке `site`:
 
 ```
 было:  count(up{job="snmp"}) or vector(0)
@@ -76,10 +81,10 @@
 
 ```yaml
 - targets:
-    - 10.100.165.7
+    - 192.168.1.10
   labels:
     site: 'Площадка №1'                  # ← по этому значению работает фильтр
-    ups_name: 'UPS-KPP6'
+    ups_name: 'UPS-01'
     location: 'Коммутационный узел КПП-6'
 ```
 
@@ -99,9 +104,9 @@ curl -s 'localhost:9090/api/v1/label/location/values' | python3 -m json.tool
 
 ```yaml
 - targets:
-    - 10.100.165.7
+    - 192.168.1.10
   labels:
-    ups_name: 'UPS-KPP6'
+    ups_name: 'UPS-01'
     location: 'Коммутационный узел КПП-6'    # ← по этому значению работает фильтр
 ```
 
@@ -184,11 +189,15 @@ nano /root/groups.json
 
 * `org` — название организации (создастся, если нет);
 * `slug` — часть имени файлов и uid дашборда (`ups-<slug>`); должен быть уникальным;
-* `base_dashboard` / `base_combined` / `base_monitor` — откуда брать обзор,
-  совмещённый «серверная + объекты» и монитор (`grafana/dashboards/ups-overview.json`,
-  `ups-combined.json` и `ups-monitor.json`); пути можно не указывать, если
-  структура каталогов штатная. Совмещённый дашборд обязателен: он кладётся
-  каждой группе (v1.10.0+), поэтому файл должен существовать;
+* `base_dashboard` / `base_combined` / `base_monitor` / `base_racks` /
+  `base_screen` — откуда брать обзор, совмещённый «серверная + объекты»,
+  монитор, стойки и их экран-вариант (`grafana/dashboards/ups-overview.json`,
+  `ups-combined.json`, `ups-monitor.json`, `ups-racks.json`,
+  `ups-racks-screen.json`); пути можно не указывать, если структура каталогов
+  штатная. Совмещённый дашборд обязателен: он кладётся каждой группе
+  (v1.10.0+), поэтому файл должен существовать. Копии «стойки ЦОД» и «экран»
+  кладутся каждой группе начиная с **v1.11.0**; если файла нет (старая
+  установка), скрипт предупреждает и просто не кладёт её;
 * `sites` — **список площадок, которые видит группа**. Названия — ровно те, что
   записаны в метке `site` в `targets.yml` (это точные значения, а не шаблоны).
   Пропуск ключа или `null` — ограничения по площадкам нет;
@@ -205,8 +214,13 @@ nano /root/groups.json
   (см. [install.md](install.md#обновление));
 * `combined_title` — своё название для копии совмещённого дашборда; по
   умолчанию `<title группы> — серверная и объекты` (uid `ups-combined-<slug>`);
-* `home` — `overview` (по умолчанию), `monitor` или `combined`: что открывать
-  после входа. `monitor` допустим только вместе с `"monitor": true`;
+* `racks_title` — своё название для копии «ИБП — стойки ЦОД»; по умолчанию
+  `<title группы> — стойки ЦОД` (uid `ups-racks-<slug>`);
+* `screen_title` — своё название для копии «ИБП — стойки ЦОД — экран»; по
+  умолчанию `<title группы> — стойки ЦОД (экран)` (uid `ups-racks-screen-<slug>`);
+* `home` — `overview` (по умолчанию), `monitor`, `combined` или `racks`: что
+  открывать после входа. `monitor` допустим только вместе с `"monitor": true`;
+  `racks` открывает копию «ИБП — стойки ЦОД»;
 * `users` — кого завести; пароли генерируются и печатаются один раз;
 * `datasource_url: null` — адрес Prometheus берётся из `PROMETHEUS_PORT` в `.env`
   (указывайте явно только если Prometheus на другом хосте).
@@ -256,6 +270,8 @@ grafana/provisioning/datasources/groups.yml       # Prometheus-датасорс 
 grafana/provisioning/dashboards/groups.yml        # провайдер дашбордов по организациям
 grafana/dashboards-groups/<slug>/ups-<slug>.json  # страница группы («ИБП — обзор»)
 grafana/dashboards-groups/<slug>/ups-combined-<slug>.json  # «серверная + объекты» — всем группам
+grafana/dashboards-groups/<slug>/ups-racks-<slug>.json     # «ИБП — стойки ЦОД» — всем группам
+grafana/dashboards-groups/<slug>/ups-racks-screen-<slug>.json  # «… — экран» — всем группам
 grafana/dashboards-groups/<slug>/ups-monitor-<slug>.json  # если monitor: true
 ```
 
@@ -288,9 +304,10 @@ curl -s -u "admin:$GPASS" http://localhost:3000/api/orgs \
     done
 ```
 
-У «Службы ИТ» в этом списке будут три строки — `ups-it`, `ups-combined-it` и
-`ups-monitor-it`; у «Инженеров» и «Операторов» — обзор и `ups-combined-<slug>`,
-потому что у них `"monitor": false`.
+У «Службы ИТ» в этом списке будут пять строк — `ups-it`, `ups-combined-it`,
+`ups-racks-it`, `ups-racks-screen-it` и `ups-monitor-it`; у «Инженеров» и
+«Операторов» — обзор, `ups-combined-<slug>`, `ups-racks-<slug>` и
+`ups-racks-screen-<slug>`, потому что у них `"monitor": false`.
 
 Что должно быть у группы:
 

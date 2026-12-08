@@ -8,6 +8,13 @@ global:
   scrape_timeout: 30s
   evaluation_interval: 1m
 
+# Правила, приводящие метрики нестандартных ИБП к общим именам (например,
+# коды состояния карт Upsmate -> стандартный upsOutputSource). Пока ни один
+# ИБП не опрашивается таким модулем, правила не дают ни одной серии.
+# Путь к файлу run.sh переписывает на абсолютный (как у targets.yml).
+rule_files:
+  - 'metric-map.rules.yml'
+
 scrape_configs:
   - job_name: 'snmp'
     scrape_interval: 1m

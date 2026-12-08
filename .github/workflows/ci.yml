@@ -141,6 +141,7 @@ jobs:
             prometheus.yml \
             targets.yml \
             snmp.yml \
+            metric-map.rules.yml \
             grafana/provisioning/datasources/datasource.yml \
             grafana/provisioning/dashboards/dashboards.yml
           echo "YAML OK"
@@ -168,6 +169,8 @@ jobs:
             "https://github.com/prometheus/prometheus/releases/download/v$PROM_VER/prometheus-$PROM_VER.linux-amd64.tar.gz"
           tar -xzf /tmp/prometheus.tar.gz -C /tmp
           /tmp/prometheus-"$PROM_VER".linux-amd64/promtool check config prometheus.yml
+          # соответствие кодов состояния карт Upsmate стандартному upsOutputSource
+          /tmp/prometheus-"$PROM_VER".linux-amd64/promtool test rules tests/metric-map.rules.test.yml
 
       - name: PromQL из дашборда Grafana
         run: |
@@ -211,9 +214,15 @@ jobs:
           uniq = sorted({re.sub(r'\s+', ' ', e).replace('$ups', 'UPS-01')
                          .replace('$site', 'Площадка №1')
                          .replace('$dc_site', 'ЦОД')
+                         .replace('$racks_site', 'ЦОД')
+                         .replace('$summary_site', 'Площадка №1')
+                         .replace('$attention', 'UPS-01')
                          .replace('$instance', '192.168.1.10')
                          .replace('$__range_s', '86400')
                          .replace('$__range', '24h') for e in exprs})
+          # слоты стоек: вместо $slot_NN — название стойки (точку в regex задаём
+          # классом [.], чтобы не зависеть от экранирования в строке PromQL)
+          uniq = sorted({re.sub(r'\$slot_\d\d', 'Стойка №1[.]1', e) for e in uniq})
           lines = ['groups:', '  - name: dashboard', '    rules:']
           for i, expr in enumerate(uniq):
               lines += [f'      - record: check_{i:03d}', f"        expr: '{expr}'"]

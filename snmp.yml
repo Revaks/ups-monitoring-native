@@ -211,3 +211,113 @@ modules:
     max_repetitions: 25
     retries: 1
     timeout: 2s
+
+  # --- Upsmate (XPPC-MIB, enterprises 935) — карты, которые не отвечают
+  # стандартным UPS-MIB (RFC 1628). Включается для одного ИБП меткой
+  # snmp_module в targets.yml / targets-dc.json:
+  #
+  #   "labels": {"site": "ЦОД", "ups_name": "ups-rack-2-6", "location": "Стойка 2.6",
+  #              "snmp_module": "upsmate"}
+  #
+  # Метрики названы так же, как в модуле ups, поэтому дашборды и алерты
+  # работают без изменений: единицы приводятся к стандартным полем scale
+  # (MIB отдаёт 1/10 В, 1/10 Гц, секунды автономии и 1/10 °C).
+  #
+  # Состояние выхода у этой карты закодировано иначе (upsBaseOutputStatus:
+  # 2 onLine, 3 onBattery, 4 onBoost, 6 onBypass, 9 onBuck…), поэтому модуль
+  # отдаёт его как upsmateOutputStatus, а правило metric-map.rules.yml
+  # переводит коды в стандартный upsOutputSource.
+  upsmate:
+    walk:
+      - 1.3.6.1.4.1.935.1.1.1.1   # upsIdentp: upsBaseIdent, upsSmartIdent
+      - 1.3.6.1.4.1.935.1.1.1.2   # upsBatteryp: upsBaseBattery, upsSmartBattery
+      - 1.3.6.1.4.1.935.1.1.1.3   # upsInputp: upsBaseInput, upsSmartInput
+      - 1.3.6.1.4.1.935.1.1.1.4   # upsOutputp: upsBaseOutput, upsSmartOutput
+    metrics:
+      # --- Идентификация ---
+      - name: upsIdentModel
+        oid: 1.3.6.1.4.1.935.1.1.1.1.1.1.0
+        type: DisplayString
+        help: "Модель ИБП"
+      - name: upsIdentName
+        oid: 1.3.6.1.4.1.935.1.1.1.1.1.2.0
+        type: DisplayString
+        help: "Имя, заданное в самом ИБП (сравните с ups_name из targets.yml)"
+      - name: upsIdentUPSSoftwareVersion
+        oid: 1.3.6.1.4.1.935.1.1.1.1.2.1.0
+        type: DisplayString
+        help: "Версия ПО ИБП"
+      - name: upsIdentAgentSoftwareVersion
+        oid: 1.3.6.1.4.1.935.1.1.1.1.2.4.0
+        type: DisplayString
+        help: "Версия ПО SNMP-карты"
+      # --- Батарея ---
+      # Коды те же, что у UPS-MIB: 1 unknown, 2 batteryNormal, 3 batteryLow.
+      - name: upsBatteryStatus
+        oid: 1.3.6.1.4.1.935.1.1.1.2.1.1.0
+        type: gauge
+        help: "Состояние батареи: 1=unknown 2=batteryNormal 3=batteryLow"
+      - name: upsSecondsOnBattery
+        oid: 1.3.6.1.4.1.935.1.1.1.2.1.2.0
+        type: gauge
+        help: "Время работы от батареи (секунды)"
+      - name: upsEstimatedChargeRemaining
+        oid: 1.3.6.1.4.1.935.1.1.1.2.2.1.0
+        type: gauge
+        help: "Заряд батареи (проценты)"
+      - name: upsBatteryVoltage
+        oid: 1.3.6.1.4.1.935.1.1.1.2.2.2.0
+        type: gauge
+        scale: 0.1
+        help: "Напряжение батареи (вольты)"
+      - name: upsBatteryTemperature
+        oid: 1.3.6.1.4.1.935.1.1.1.2.2.3.0
+        type: gauge
+        scale: 0.1
+        help: "Температура батареи (градусы Цельсия)"
+      - name: upsEstimatedMinutesRemaining
+        oid: 1.3.6.1.4.1.935.1.1.1.2.2.4.0
+        type: gauge
+        scale: 0.0166666666666667
+        help: "Остаток работы от батареи (минуты; MIB отдаёт секунды)"
+      # Ток батареи эта карта отдаёт в процентах от максимума — под стандартное
+      # имя upsBatteryCurrent (амперы) он не подходит, поэтому имя своё.
+      - name: upsmateBatteryCurrentPercent
+        oid: 1.3.6.1.4.1.935.1.1.1.2.2.7.0
+        type: gauge
+        help: "Ток батареи (проценты от максимального)"
+      # --- Вход ---
+      - name: upsInputVoltage
+        oid: 1.3.6.1.4.1.935.1.1.1.3.2.1.0
+        type: gauge
+        scale: 0.1
+        help: "Входное напряжение (вольты)"
+      - name: upsInputFrequency
+        oid: 1.3.6.1.4.1.935.1.1.1.3.2.4.0
+        type: gauge
+        scale: 0.1
+        help: "Частота входной сети (герцы)"
+      # --- Выход ---
+      - name: upsOutputVoltage
+        oid: 1.3.6.1.4.1.935.1.1.1.4.2.1.0
+        type: gauge
+        scale: 0.1
+        help: "Выходное напряжение (вольты)"
+      - name: upsOutputFrequency
+        oid: 1.3.6.1.4.1.935.1.1.1.4.2.2.0
+        type: gauge
+        scale: 0.1
+        help: "Частота на выходе (герцы)"
+      - name: upsOutputPercentLoad
+        oid: 1.3.6.1.4.1.935.1.1.1.4.2.3.0
+        type: gauge
+        help: "Нагрузка ИБП (проценты)"
+      # Состояние выхода в кодах производителя — в стандартный upsOutputSource
+      # его переводит правило из metric-map.rules.yml.
+      - name: upsmateOutputStatus
+        oid: 1.3.6.1.4.1.935.1.1.1.4.1.1.0
+        type: gauge
+        help: "Состояние выхода (коды Upsmate): 1 unknown 2 onLine 3 onBattery 4 onBoost 5 sleeping 6 onBypass 7 rebooting 8 standBy 9 onBuck"
+    max_repetitions: 25
+    retries: 1
+    timeout: 2s

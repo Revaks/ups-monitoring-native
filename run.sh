@@ -491,13 +491,14 @@ render_prometheus_config() {
   fi
 
   awk -v host="$host" -v base="$SNMP_EXPORTER_PORT" -v n="$SNMP_SHARDS" -v dir="$DIR" '
-    # Абсолютные пути к файлам-спискам: рабочая копия конфига лежит в data/,
-    # а Prometheus считает относительные пути от каталога конфига.
+    # Абсолютные пути к файлам, которые читает Prometheus: рабочая копия
+    # конфига лежит в data/, а Prometheus считает относительные пути от
+    # каталога конфига.
     function fix(   q, out, i, k, name, pat) {
       q = sprintf("%c", 39)
       out = ""
-      split("targets.yml targets-dc.json", names, " ")
-      for (k = 1; k <= 2; k++) {
+      split("targets.yml targets-dc.json metric-map.rules.yml", names, " ")
+      for (k = 1; k <= 3; k++) {
         name = names[k]
         pat = q name q
         while ((i = index($0, pat)) > 0) {      # без gsub: не нужно экранировать
@@ -533,6 +534,16 @@ render_prometheus_config() {
   ' "$src" >"$dst" || return 1
 
   [ -s "$dst" ] || { warn "не удалось собрать $dst"; return 1; }
+
+  # prometheus.yml ссылается на metric-map.rules.yml. Если файла нет (обновили
+  # только конфиг, не скопировав правила), Prometheus не запустится — убираем
+  # ссылку и предупреждаем вместо молчаливого отказа.
+  if [ ! -f "$DIR/metric-map.rules.yml" ]; then
+    warn "нет $DIR/metric-map.rules.yml — правило приведения метрик отключено"
+    warn "  (обновите файлы стека из репозитория: install.sh или git pull)"
+    grep -v -e '^rule_files:$' -e 'metric-map\.rules\.yml' "$dst" >"$dst.tmp" \
+      && mv -f "$dst.tmp" "$dst"
+  fi
   return 0
 }
 
@@ -786,6 +797,8 @@ print_summary() {
   echo "  Дашборды:   Grafana -> «ИБП — обзор», «ИБП — монитор», «ИБП — серверная»,"
   echo "              «ИБП — серверная и объекты» (совмещённый: слева плитки серверной,"
   echo "              справа — остальные объекты)"
+  echo "              «ИБП — стойки ЦОД» — стойки серверной: русские названия, заряд и нагрузка %,"
+  echo "                              справа — сводка по площадке (ИБП из targets.yml)"
   echo "              монитор для большого экрана: кнопки «Монитор» в шапке обзора"
   echo "              серверная (ЦОД): ИБП из $DIR/targets-dc.json, плитки для настенного экрана"
   echo "  Алерты:     Grafana -> Alerting -> Alert rules (папка UPS)"
