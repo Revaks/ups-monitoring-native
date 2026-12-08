@@ -78,10 +78,10 @@
 
 ```yaml
 - targets:
-    - 10.100.165.7
+    - 192.168.1.10
   labels:
     site: 'Площадка №1'                  # ← по этому значению работает фильтр
-    ups_name: 'UPS-KPP6'
+    ups_name: 'UPS-01'
     location: 'Коммутационный узел КПП-6'
 ```
 
@@ -101,9 +101,9 @@ curl -s 'localhost:9090/api/v1/label/location/values' | python3 -m json.tool
 
 ```yaml
 - targets:
-    - 10.100.165.7
+    - 192.168.1.10
   labels:
-    ups_name: 'UPS-KPP6'
+    ups_name: 'UPS-01'
     location: 'Коммутационный узел КПП-6'    # ← по этому значению работает фильтр
 ```
 
